@@ -57,17 +57,22 @@ func lookup(ctx context.Context, q reader, id command.Owner, key string, at *tim
 	var e command.Entry
 	var fingerprint, common, body []byte
 	var version int
+	var month *time.Time
+	var credit domain.Balance
 	var now time.Time
 	err := q.QueryRowContext(ctx, `SELECT o.kind,o.input_hash,o.state,o.started_at,
-  coalesce(o.failure,''),coalesce(o.debit,''),r.common_key,coalesce(r.schema_version,0),r.sealed_document,instant.as_of
+  coalesce(o.failure,''),coalesce(o.debit,''),r.common_key,coalesce(r.schema_version,0),r.sealed_document,instant.as_of,
+  p.free_month,coalesce(p.free_remaining,0),coalesce(p.paid_remaining,0)
   FROM analysis_operation o
   JOIN analysis_guest g USING (guest_hash)
   LEFT JOIN analysis_receipt r USING (guest_hash,request_key)
+  LEFT JOIN analysis_pack_receipt p USING (guest_hash,request_key)
   CROSS JOIN (SELECT coalesce($5::timestamptz,statement_timestamp()) AS as_of) instant
   WHERE o.guest_hash=$1 AND o.request_key=$2 AND o.started_at>instant.as_of-$3::interval
    AND g.created_at>instant.as_of-$4::interval`,
 		id[:], key, command.ReceiptLifetime, command.GuestLifetime, at).
-		Scan(&e.Kind, &fingerprint, &e.State, &e.Started, &e.Failure, &e.Debit, &common, &version, &body, &now)
+		Scan(&e.Kind, &fingerprint, &e.State, &e.Started, &e.Failure, &e.Debit, &common, &version, &body, &now,
+			&month, &credit.Free, &credit.Paid)
 	if errors.Is(err, sql.ErrNoRows) {
 		return e, command.ErrNotFound
 	}
@@ -77,6 +82,10 @@ func lookup(ctx context.Context, q reader, id command.Owner, key string, at *tim
 	e.Fingerprint = [32]byte(fingerprint)
 	if version > 0 {
 		e.Sealed = &command.Document{Version: version, CommonKey: [32]byte(common), Body: body}
+	}
+	if month != nil {
+		credit.Month = *month
+		e.AfterPurchase = credit
 	}
 	e.Operation = e.At(now)
 	return e, nil
@@ -205,6 +214,12 @@ func writeEntry(ctx context.Context, tx *sqlx.Tx, id command.Owner, key string, 
 		if err != nil {
 			return err
 		}
+	}
+	if b := e.AfterPurchase; !b.Month.IsZero() {
+		_, err := tx.ExecContext(ctx, `INSERT INTO analysis_pack_receipt
+    (guest_hash,request_key,free_month,free_remaining,paid_remaining) VALUES ($1,$2,$3,$4,$5)`,
+			id[:], key, b.Month, b.Free, b.Paid)
+		return err
 	}
 	if d := e.Sealed; d != nil {
 		_, err := tx.ExecContext(ctx, `INSERT INTO analysis_receipt (guest_hash,request_key,common_key,schema_version,sealed_document)

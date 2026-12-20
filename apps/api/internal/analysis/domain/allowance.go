@@ -8,10 +8,7 @@ import (
 
 const MonthlyChecks = 10
 
-var (
-	ErrEmpty     = errors.New("allowance exhausted")
-	ErrRemaining = errors.New("allowance is not empty")
-)
+var ErrEmpty = errors.New("allowance exhausted")
 
 var moscow = func() *time.Location {
 	loc, err := time.LoadLocation("Europe/Moscow")

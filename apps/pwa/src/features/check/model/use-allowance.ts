@@ -66,13 +66,11 @@ export function useAllowance(onSessionLost: () => void) {
     queryKey: balanceKey,
     enabled: online,
     queryFn: async ({ signal }) => {
-      const result = await ensureGuest(signal, () => {
+      return ensureGuest(signal, () => {
+        active.current?.abort();
         remember(null);
         onSessionLost();
       });
-      // Another tab or a previous attempt may already have credited the pack.
-      if (!signal.aborted && !empty(result) && !active.current) remember(null);
-      return result;
     },
     networkMode: 'always',
     retry: false,
@@ -97,23 +95,38 @@ export function useAllowance(onSessionLost: () => void) {
     networkMode: 'always',
     gcTime: 0,
     retry: false,
-    mutationFn: async (value: Activation) => {
-      const controller = new AbortController();
-      active.current = controller;
-      try {
-        if (!navigator.onLine) throw new Failure('offline');
-        const balance = await activate(api, value, controller.signal);
-        await client.cancelQueries({ queryKey: balanceKey });
-        client.setQueryData(balanceKey, balance);
-        remember(null);
-        notify();
-      } finally {
-        active.current = null;
-      }
+    mutationFn: async ({
+      value,
+      controller,
+    }: {
+      value: Activation;
+      controller: AbortController;
+    }) => {
+      if (!navigator.onLine) throw new Failure('offline');
+      const balance = await activate(api, value, controller.signal);
+      await client.cancelQueries({ queryKey: balanceKey });
+      if (controller.signal.aborted) throw new Failure('cancelled');
+      client.setQueryData(balanceKey, balance);
+      remember(null);
+      notify();
+      return value.offer.checks;
+    },
+    onSettled: () => {
+      active.current = null;
     },
     onError: (e) => {
       const code = codeOf(e);
-      if (code === 'invalid_pack' || code === 'key_conflict' || code === 'session_required')
+      if (
+        [
+          'invalid_pack',
+          'key_conflict',
+          'balance_remaining',
+          'balance_full',
+          'session_required',
+          'unsupported',
+          'invalid_key',
+        ].includes(code)
+      )
         remember(null);
       record({
         kind: 'request_failed',
@@ -123,10 +136,16 @@ export function useAllowance(onSessionLost: () => void) {
       refreshBalance(client);
     },
   });
+  const { isSuccess, reset } = pack;
+  useEffect(() => {
+    if (!isSuccess) return;
+    const timeout = setTimeout(reset, 5000);
+    return () => clearTimeout(timeout);
+  }, [isSuccess, reset]);
   const balance = query.isError ? undefined : query.data;
   const exhausted = balance && empty(balance);
   function claim(offer: Offer) {
-    if (!exhausted || pack.isPending || active.current) return;
+    if (!balance || pack.isPending || active.current) return;
     if (pending && !sameOffer(pending.offer, offer)) return;
     if (pending && expired(pending)) {
       remember(null);
@@ -135,8 +154,10 @@ export function useAllowance(onSessionLost: () => void) {
     }
     const value = pending ?? { key: crypto.randomUUID(), started: Date.now(), offer };
     if (!pending) record({ kind: 'trial_pack_requested' });
+    const controller = new AbortController();
+    active.current = controller;
     remember(value);
-    pack.mutate(value);
+    pack.mutate({ value, controller });
   }
   return {
     balance,
@@ -144,12 +165,9 @@ export function useAllowance(onSessionLost: () => void) {
     claim,
     error: query.error ? codeOf(query.error) : null,
     claiming: pack.isPending,
-    pendingOffer: exhausted && !pack.isPending ? pending?.offer : undefined,
-    selectionChanged:
-      exhausted &&
-      !pending &&
-      pack.isError &&
-      (codeOf(pack.error) === 'invalid_pack' || codeOf(pack.error) === 'key_conflict'),
+    pendingOffer: !pack.isPending ? pending?.offer : undefined,
+    credited: pack.data,
+    rejection: !pending && pack.isError ? codeOf(pack.error) : null,
     refreshing: query.isFetching,
     refresh: () => void query.refetch(),
   };

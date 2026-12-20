@@ -14,6 +14,7 @@ const problems = [
   'origin_denied',
   'key_conflict',
   'balance_remaining',
+  'balance_full',
   'invalid_pack',
   'invalid_profile',
   'in_progress',

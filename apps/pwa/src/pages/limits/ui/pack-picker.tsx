@@ -28,30 +28,22 @@ export function PackPicker() {
     allowance: { balance },
   } = useCheck();
   if (!balance) return null;
-  if (balance.paid > 0)
-    return (
-      <Paper className={styles.active} role="status">
-        <Group gap="sm" wrap="nowrap">
-          <IconCheck size={24} aria-hidden="true" />
-          <Title order={2} className={styles.title}>
-            Пакет подключён
-          </Title>
-        </Group>
-        <Text mt="xs" size="sm">
-          Пробная оплата прошла без списания денег. Оплаченные проверки доступны в этом браузере.
-        </Text>
-      </Paper>
-    );
   return <Offers offers={balance.offers} />;
 }
 
 function Offers({ offers }: { offers: Offer[] }) {
   const {
-    allowance: { exhausted, claim, claiming, pendingOffer, selectionChanged },
+    allowance: { claim, claiming, pendingOffer, rejection, credited },
   } = useCheck();
   const { online } = useNetwork();
   const [chosen, setChosen] = useState<Offer | null>(null);
   const close = () => setChosen(null);
+  const rejectionText =
+    rejection === 'balance_full'
+      ? 'Весь пакет не поместится на счёте. Выберите меньший или используйте часть проверок.'
+      : rejection === 'balance_remaining' || rejection === 'unsupported'
+        ? 'Сейчас покупка недоступна. Обновите страницу и попробуйте позже.'
+        : 'Условия изменились. Проверьте стоимость и выберите пакет заново.';
   const current = chosen && offers.find((offer) => sameOffer(offer, chosen));
   return (
     <Paper className={styles.picker}>
@@ -62,16 +54,11 @@ function Offers({ offers }: { offers: Offer[] }) {
             Пакеты проверок
           </Title>
         </Group>
-        {claiming ? (
-          <Group role="status" gap="sm" wrap="nowrap">
-            <Loader size="sm" />
-            <Text>Проверяем зачисление…</Text>
-          </Group>
-        ) : pendingOffer ? (
+        {pendingOffer ? (
           <>
             <Alert color="orange" title="Покупка пока не подтверждена">
-              {pendingOffer.checks} проверок за {price(pendingOffer)}. Сначала сверим остаток.
-              Дважды пакет не начислится.
+              {pendingOffer.checks} проверок за {price(pendingOffer)}. Повтор не добавит пакет
+              дважды.
             </Alert>
             <Button disabled={!online} onClick={() => claim(pendingOffer)}>
               Повторить зачисление
@@ -83,16 +70,26 @@ function Offers({ offers }: { offers: Offer[] }) {
           </Text>
         ) : (
           <>
-            {selectionChanged && (
-              <Alert color="orange">
-                Условия изменились. Проверьте стоимость и выберите пакет заново.
-              </Alert>
-            )}
-            <Text size="sm" c="dimmed">
-              {exhausted
-                ? 'Разовая покупка без подписки. Выберите, сколько проверок вам нужно.'
-                : 'Купить можно, когда закончатся проверки.'}
-            </Text>
+            {rejection && <Alert color="orange">{rejectionText}</Alert>}
+            <Group gap="xs" role="status" wrap="nowrap" className={styles.feedback}>
+              {claiming ? (
+                <>
+                  <Loader size={16} />
+                  <Text size="sm">Проверяем зачисление…</Text>
+                </>
+              ) : credited ? (
+                <>
+                  <IconCheck size={18} aria-hidden="true" />
+                  <Text size="sm" fw={650}>
+                    Зачислено {credited} проверок
+                  </Text>
+                </>
+              ) : (
+                <Text size="sm" c="dimmed">
+                  Купленные проверки не сгорают в конце месяца
+                </Text>
+              )}
+            </Group>
             <Stack gap="xs">
               {offers.map((offer) => (
                 <button
@@ -100,6 +97,7 @@ function Offers({ offers }: { offers: Offer[] }) {
                   type="button"
                   className={styles.offer}
                   aria-haspopup="dialog"
+                  disabled={claiming}
                   onClick={() => setChosen(offer)}
                 >
                   <span className={styles.description}>
@@ -120,7 +118,7 @@ function Offers({ offers }: { offers: Offer[] }) {
         centered
         size="sm"
         radius="lg"
-        title={exhausted ? 'Покупка пакета' : 'Условия пакета'}
+        title="Покупка пакета"
         closeButtonProps={{ 'aria-label': 'Закрыть' }}
       >
         {chosen && (
@@ -137,16 +135,12 @@ function Offers({ offers }: { offers: Offer[] }) {
               </Text>
             </div>
             <Text>
-              Без подписки и автопродления. Неиспользованные проверки перейдут на следующий месяц.
+              Сначала спишутся бесплатные проверки. Купленные сохранятся на следующий месяц.
             </Text>
             {!current ? (
               <Alert color="orange">
                 Цена или размер пакета изменились. Выберите пакет заново.
               </Alert>
-            ) : !exhausted ? (
-              <Text size="sm" c="dimmed">
-                Покупка станет доступна, когда закончатся проверки.
-              </Text>
             ) : (
               <>
                 <Text fw={630}>Пробная оплата. Деньги не спишутся.</Text>
@@ -163,7 +157,7 @@ function Offers({ offers }: { offers: Offer[] }) {
               </>
             )}
             <Button variant="default" data-autofocus onClick={close}>
-              {exhausted ? 'Отмена' : 'Понятно'}
+              Отмена
             </Button>
           </Stack>
         )}

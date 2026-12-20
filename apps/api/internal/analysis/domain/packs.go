@@ -6,6 +6,16 @@ import "errors"
 // must use a new ID so an old confirmation cannot authorize a different price.
 const LegacyPackID = "checks-20-v1"
 
+// MaxPaidChecks keeps the v1 balance within the range of its original counter.
+const MaxPaidChecks = 32767
+
+type PurchaseMode uint8
+
+const (
+	TopUp PurchaseMode = iota
+	LegacyActivation
+)
+
 var ErrPack = errors.New("unknown check pack")
 
 type Pack struct {
@@ -36,9 +46,9 @@ func (b Balance) Purchase(pack Pack) (Balance, error) {
 	if known, ok := FindPack(pack.ID); !ok || known != pack {
 		return b, ErrPack
 	}
-	if !b.Empty() {
-		return b, ErrRemaining
+	if b.Paid > MaxPaidChecks-pack.Checks {
+		return b, BalanceFull
 	}
-	b.Paid = pack.Checks
+	b.Paid += pack.Checks
 	return b, nil
 }

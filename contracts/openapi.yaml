@@ -1,7 +1,7 @@
 openapi: 3.1.1
 info:
   title: ПоСоставу API
-  version: 1.3.0
+  version: 1.4.0
   description: |
     Гостевой режим ПоСоставу. Продуктовые методы доступны в Go по /v1 и через шлюз по /api/v1.
     Изменяющие запросы выполняются из того же источника с X-PoSostavu. Защищённая cookie выдаётся сервером.
@@ -121,10 +121,11 @@ paths:
       summary: Подтвердить покупку пакета в пробном режиме
       description: |
         Принимает только идентификатор предложения из GET /v1/limits, без реквизитов и списания денег.
-        Только при двух нулевых остатках. Сервер выбирает количество и стоимость по коду предложения.
+        Сервер выбирает количество и стоимость по коду предложения. Остатки пакетов складываются.
+        Бесплатные проверки сохраняются и расходуются в первую очередь.
         В течение 24 часов повтор возвращает исход операции, в том числе исходные остатки при начислении.
         Для текущего состояния используйте GET /v1/limits. Неизвестное предложение даёт 400 invalid_pack.
-        Конфликты 409 — balance_remaining и key_conflict.
+        Конфликты 409 — key_conflict, balance_full при переполнении либо balance_remaining при повторе прежнего отказа.
       security:
         - GuestSession: []
       parameters:
@@ -456,7 +457,7 @@ components:
         Код ошибки, безопасное сообщение и идентификатор запроса.
         400 bad_request, invalid_profile или invalid_key, 401 session_required, 403 origin_denied,
         404 not_found или result_not_found, 405 method_not_allowed, 408 или 504 request_timeout,
-        409 key_conflict, operation_busy, in_progress, unknown_outcome, common_unavailable, limit_exhausted или balance_remaining,
+        409 key_conflict, operation_busy, in_progress, unknown_outcome, common_unavailable, limit_exhausted, balance_full или balance_remaining,
         413 payload_too_large, 422 invalid_photo или unreadable_label, 429 capacity_full, 431 headers_too_large,
         500 internal_error, 502 analysis_invalid, 503 provider_unavailable, processing_failed, dependency_unavailable или service_unavailable.
         Транспорт может закрыть соединение без JSON-ответа при нарушении протокола.
@@ -622,7 +623,7 @@ components:
         paid:
           type: integer
           minimum: 0
-          maximum: 20
+          maximum: 32767
           description: Остаток проверок после пробной оплаты
         offers:
           type: array
@@ -634,7 +635,7 @@ components:
           description: Тот же остаток, что в paid. Значения не суммируются
           type: integer
           minimum: 0
-          maximum: 20
+          maximum: 32767
         reset_at:
           type: string
           format: date-time
@@ -665,6 +666,7 @@ components:
                 - session_required
                 - origin_denied
                 - balance_remaining
+                - balance_full
                 - invalid_pack
                 - invalid_profile
                 - operation_busy

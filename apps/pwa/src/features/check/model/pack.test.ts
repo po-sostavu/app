@@ -27,17 +27,41 @@ describe('current balance and recalculation', () => {
       '/api/v1/limits',
     ]);
   });
-  it('reconciles an accepted activation without another POST', async () => {
+  it('покупает пакет при двух ненулевых остатках', async () => {
     const send = vi
       .fn<typeof fetch>()
-      .mockResolvedValueOnce(state(0, 0))
+      .mockResolvedValueOnce(state(8, 15))
+      .mockResolvedValueOnce(state(8, 35))
+      .mockResolvedValueOnce(state(8, 35));
+    const result = await activate(apiClient('/api', send), pending, signal);
+    expect(result).toMatchObject({ free: 8, paid: 35 });
+    expect(send.mock.calls[1]?.[1]?.method).toBe('POST');
+  });
+  it('после обрыва подтверждает свой ключ даже при положительном остатке', async () => {
+    const send = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(state(2, 10))
       .mockRejectedValueOnce(new TypeError())
-      .mockResolvedValueOnce(state(0, 20));
+      .mockResolvedValueOnce(state(1, 35))
+      .mockResolvedValueOnce(state(2, 30))
+      .mockResolvedValueOnce(state(1, 35));
     const api = apiClient('/api', send);
     await expect(activate(api, pending, signal)).rejects.toMatchObject({ code: 'network' });
     const result = await activate(api, pending, signal);
-    expect(result.paid).toBe(20);
-    expect(send.mock.calls.filter(([, opt]) => opt?.method === 'POST')).toHaveLength(1);
+    expect(result).toMatchObject({ free: 1, paid: 35 });
+    const requests = send.mock.calls.filter(([, opt]) => opt?.method === 'POST');
+    expect(requests).toHaveLength(2);
+    for (const [, opt] of requests)
+      expect(opt?.headers).toMatchObject({ 'Idempotency-Key': pending.key });
+  });
+  it.each(['balance_full', 'balance_remaining'])('не считает отказ %s покупкой', async (code) => {
+    const send = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(state(3, 10))
+      .mockResolvedValueOnce(Response.json({ error: { code } }, { status: 409 }));
+    await expect(activate(apiClient('/api', send), pending, signal)).rejects.toMatchObject({
+      code,
+    });
   });
   it('preserves the pending key after a gateway failure and rejects expired state', async () => {
     const send = vi
@@ -92,6 +116,8 @@ describe('current balance and recalculation', () => {
     });
     expect(readBalance({ ...before, paid: 5, offers: [offer] })?.paid).toBe(5);
     expect(readBalance({ ...before, paid: 3 })).toBeNull();
+    expect(readBalance({ ...before, demo: 32767 })?.paid).toBe(32767);
+    expect(readBalance({ ...before, demo: 32768 })).toBeNull();
     expect(readBalance({ ...before, paid: 5, offers: [offer, offer] })?.offers).toEqual([]);
   });
   it('uses the owner receipt and sends only the updated inputs, without a photo', async () => {
