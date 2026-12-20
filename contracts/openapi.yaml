@@ -1,11 +1,10 @@
 openapi: 3.1.1
 info:
   title: ПоСоставу API
-  version: 0.0.0
+  version: 1.0.0
   description: |
-    Контракт технического каркаса. Реализованы только проверки жизни и готовности.
-    Продуктовые методы и идентификация пользователя добавляются отдельными изменениями.
-    Для будущих продуктовых методов принят путь /v1/... в Go и /api/v1/... через шлюз.
+    Гостевой режим ПоСоставу. Продуктовые методы доступны в Go по /v1 и через шлюз по /api/v1.
+    Изменяющие запросы выполняются из того же источника с X-PoSostavu. Защищённая cookie выдаётся сервером.
     Служебные /livez и /readyz не версионируются. Правила совместимости — docs/architecture.md, раздел 7.
     Неизвестные маршруты возвращают HTTP 404 с ErrorResponse и кодом not_found.
     Ошибки шлюза и сетевые ошибки находятся за пределами этого контракта приложения.
@@ -18,6 +17,8 @@ security: []
 tags:
   - name: Health
     description: Служебные проверки без доступа к пользовательским данным
+  - name: Guest
+    description: Остатки без регистрации и оплаты
 paths:
   /livez:
     get:
@@ -60,7 +61,110 @@ paths:
                   request_id: server-generated-id
         default:
           $ref: '#/components/responses/Error'
+  /v1/session:
+    post:
+      tags: [Guest]
+      operationId: openSession
+      summary: Открыть или восстановить гостевую сессию
+      description: |
+        Без тела запроса. При действующей cookie возвращает остатки без изменений.
+        Если cookie недействительна или удалена, создаёт новую сессию с десятью проверками.
+        Для новой сессии устанавливает защищённую cookie на 180 дней. Профиль не передаётся.
+      parameters:
+        - $ref: '#/components/parameters/AppRequest'
+      responses:
+        '200':
+          description: Остатки текущей сессии
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+              description: Только для новой сессии. __Host-posostavu, Path=/, Secure, HttpOnly, SameSite=Strict, без Domain
+            X-Request-ID:
+              $ref: '#/components/headers/RequestID'
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Balance'
+        '400':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/limits:
+    get:
+      tags: [Guest]
+      operationId: getLimits
+      summary: Узнать оба остатка и время обновления по Москве
+      security:
+        - GuestSession: []
+      responses:
+        '200':
+          $ref: '#/components/responses/Balance'
+        '401':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/demo-packs:
+    post:
+      tags: [Guest]
+      operationId: activateDemo
+      summary: Активировать 20 демонстрационных проверок без оплаты
+      description: |
+        Без тела запроса. Доступно, когда оба остатка нулевые. Сначала расходуется месячный остаток.
+        При смене месяца неиспользованные демопроверки сохраняются. После исчерпания можно активировать снова.
+        В течение 24 часов повтор возвращает исход операции, в том числе исходные остатки при активации.
+        Для текущего состояния используйте GET /v1/limits. Конфликты 409 — balance_remaining и key_conflict.
+      security:
+        - GuestSession: []
+      parameters:
+        - $ref: '#/components/parameters/AppRequest'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          $ref: '#/components/responses/Balance'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
 components:
+  securitySchemes:
+    GuestSession:
+      type: apiKey
+      in: cookie
+      name: __Host-posostavu
+  parameters:
+    AppRequest:
+      in: header
+      name: X-PoSostavu
+      required: true
+      description: Маркер приложения. Origin при наличии должен соответствовать адресу сервиса
+      schema:
+        type: string
+        const: '1'
+    IdempotencyKey:
+      in: header
+      name: Idempotency-Key
+      required: true
+      description: Случайный UUID v4 в нижнем регистре. Один ключ на логическое действие гостя. Окно повтора 24 часа
+      schema:
+        type: string
+        pattern: '^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$'
   headers:
     RequestID:
       description: Серверный идентификатор запроса. Входящий X-Request-ID не используется
@@ -73,6 +177,17 @@ components:
         type: string
         const: no-store
   responses:
+    Balance:
+      description: Остатки сессии на момент операции
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestID'
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Balance'
     Healthy:
       description: Проверка успешна
       headers:
@@ -88,10 +203,11 @@ components:
             status: ok
     Error:
       description: |
-        Безопасная ошибка приложения. Возможные соответствия HTTP-статусу:
-        400 bad_request; 404 not_found; 405 method_not_allowed;
-        408 или 504 request_timeout; 413 payload_too_large; 431 headers_too_large;
-        500 internal_error; 503 dependency_unavailable или service_unavailable.
+        Код ошибки, безопасное сообщение и идентификатор запроса.
+        400 bad_request или invalid_key, 401 session_required, 403 origin_denied,
+        404 not_found, 405 method_not_allowed, 408 или 504 request_timeout,
+        409 key_conflict или balance_remaining, 413 payload_too_large, 431 headers_too_large,
+        500 internal_error, 503 dependency_unavailable или service_unavailable.
         Транспорт может закрыть соединение без JSON-ответа при нарушении протокола.
       headers:
         X-Request-ID:
@@ -103,6 +219,23 @@ components:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
   schemas:
+    Balance:
+      type: object
+      additionalProperties: false
+      required: [free, demo, reset_at]
+      properties:
+        free:
+          type: integer
+          minimum: 0
+          maximum: 10
+        demo:
+          type: integer
+          minimum: 0
+          maximum: 20
+        reset_at:
+          type: string
+          format: date-time
+          description: Первое число следующего месяца в 00:00 по Москве
     StatusResponse:
       type: object
       additionalProperties: false
@@ -125,6 +258,11 @@ components:
               type: string
               enum:
                 - bad_request
+                - invalid_key
+                - session_required
+                - origin_denied
+                - balance_remaining
+                - key_conflict
                 - not_found
                 - method_not_allowed
                 - request_timeout

@@ -9,6 +9,11 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
+
+	"github.com/po-sostavu/app/apps/api/internal/analysis/application/command"
+	ledgerdb "github.com/po-sostavu/app/apps/api/internal/analysis/infrastructure/postgres"
+	analysishttp "github.com/po-sostavu/app/apps/api/internal/analysis/transport/http"
 
 	"github.com/po-sostavu/app/apps/api/internal/platform/config"
 	"github.com/po-sostavu/app/apps/api/internal/platform/httpserver"
@@ -63,9 +68,35 @@ func run() int {
 	requestCtx, stopRequests := context.WithCancel(context.Background())
 	defer stopRequests()
 	app := httpserver.New(requestCtx, cfg.HTTP, db, cfg.Database.QueryTimeout, logger)
+	store := ledgerdb.Ledger{DB: db, Timeout: cfg.Database.QueryTimeout}
+	ledger := command.Ledger{Store: store}
+	analysishttp.RegisterGuest(app, ledger)
+	stopCleanup := cleanExpired(signalCtx, store, logger)
+	defer stopCleanup()
 	if err := lifecycle.Run(signalCtx, app, cfg.HTTP.Addr, cfg.HTTP.ShutdownTimeout, stopRequests, logger); err != nil {
 		logger.Error("API stopped with an error", "code", "runtime_failed", "reason", err.Error())
 		return 1
 	}
 	return 0
+}
+
+func cleanExpired(root context.Context, store ledgerdb.Ledger, logger *slog.Logger) func() {
+	ctx, cancel := context.WithCancel(root)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		tick := time.NewTicker(time.Minute)
+		defer tick.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-tick.C:
+				if err := store.Sweep(ctx); err != nil && ctx.Err() == nil {
+					logger.Warn("Guest data cleanup postponed", "code", "cleanup_failed")
+				}
+			}
+		}
+	}()
+	return func() { cancel(); <-done }
 }
