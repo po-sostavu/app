@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 
 import {
   ActionIcon,
@@ -118,7 +118,7 @@ export function AppLayout() {
   const { data: profile } = useProfile();
   const { pathname } = useLocation();
   const last = useRef(pathname);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const title = navigation.find((item) => item.to === pathname)?.label ?? 'Страница не найдена';
     document.title = title + ' — ПоСоставу';
     if (last.current !== pathname) {
@@ -129,6 +129,7 @@ export function AppLayout() {
   }, [pathname]);
   return (
     <AppShell
+      offsetScrollbars={false}
       header={{
         height: {
           base: 'calc(60px + env(safe-area-inset-top, 0px))',

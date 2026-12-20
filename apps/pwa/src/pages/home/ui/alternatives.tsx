@@ -246,7 +246,7 @@ export function Alternatives({ result, heading }: Props) {
         opened={!!choice}
         onClose={() => setSelected(null)}
         title="Сравнение шампуней"
-        size={830}
+        size={680}
         closeButtonProps={{ 'aria-label': 'Закрыть сравнение' }}
         xOffset={10}
         yOffset={16}

@@ -14,7 +14,7 @@
 .cards {
   display: grid;
   gap: 16px;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 286px), 1fr));
+  grid-template-columns: minmax(0, 1fr);
 }
 .card {
   padding: clamp(16px, 3vw, 22px);
@@ -86,15 +86,5 @@
 @container (min-width:311px) {
   .actions {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-@media (min-width: 42em) {
-  .pair {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-@media (min-width: 62em) {
-  .cards {
-    grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
   }
 }

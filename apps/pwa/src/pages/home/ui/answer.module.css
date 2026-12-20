@@ -136,19 +136,3 @@ details[open] .arrow,
     align-self: flex-start;
   }
 }
-@media (min-width: 62em) {
-  .grid {
-    grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr);
-    grid-template-areas: 'analysis controls' 'choices choices';
-    gap: 28px;
-  }
-}
-@media (min-width: 62em) and (min-height: 52em) {
-  .controls {
-    align-self: stretch;
-  }
-  .controls > div {
-    position: sticky;
-    top: calc(102px + env(safe-area-inset-top, 0px));
-  }
-}
