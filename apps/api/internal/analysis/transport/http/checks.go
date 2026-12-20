@@ -3,6 +3,7 @@ package analysishttp
 import (
 	"bytes"
 	"crypto/sha256"
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
 	"io"
@@ -106,20 +107,39 @@ func sendResult(c *fiber.Ctx, r *command.Result) error {
 func parseProfile(ct string, body []byte) (command.Submission, error) {
 	var in command.Submission
 	var input struct {
-		Source string `json:"source_key"`
-		Text   string `json:"preferences"`
-		Budget *int   `json:"budget"`
+		Source     string         `json:"source_key"`
+		Text       string         `json:"preferences"`
+		Budget     jsontext.Value `json:"budget"`
+		Categories jsontext.Value `json:"price_categories"`
 	}
 	kind, _, err := mime.ParseMediaType(ct)
-	if err != nil || kind != "application/json" || len(body) > 8192 || json.Unmarshal(body, &input, json.RejectUnknownMembers(true)) != nil || input.Budget == nil {
+	if err != nil || kind != "application/json" || len(body) > 8192 || json.Unmarshal(body, &input, json.RejectUnknownMembers(true)) != nil {
 		return in, fiber.ErrBadRequest
 	}
 	if !command.ValidKey(input.Source) {
 		return in, command.ErrInvalidKey
 	}
 	in.Source = input.Source
-	in.Profile, err = domain.NewProfile(input.Text, *input.Budget)
+	in.Profile, err = parsePrices(input.Text, input.Budget, input.Categories)
 	return in, err
+}
+
+func parsePrices(text string, budget, categories []byte) (domain.Profile, error) {
+	if (budget == nil) == (categories == nil) {
+		return domain.Profile{}, domain.ErrProfile
+	}
+	if categories != nil {
+		var selected []string
+		if len(categories) > 256 || json.Unmarshal(categories, &selected) != nil || selected == nil {
+			return domain.Profile{}, domain.ErrProfile
+		}
+		return domain.NewProfileWithCategories(text, selected)
+	}
+	value, err := strconv.Atoi(string(budget))
+	if err != nil || strconv.Itoa(value) != string(budget) {
+		return domain.Profile{}, domain.ErrProfile
+	}
+	return domain.NewProfile(text, value)
 }
 
 // Read at most three bounded parts from the in-memory body. Never use
@@ -163,6 +183,8 @@ func parsePhoto(decoder *command.PhotoReader, ct string, body []byte) (command.S
 			limit = 2500
 		case "budget":
 			limit = 4
+		case "price_categories":
+			limit = 256
 		default:
 			return in, fiber.ErrBadRequest
 		}
@@ -183,11 +205,8 @@ func parsePhoto(decoder *command.PhotoReader, ct string, body []byte) (command.S
 	if len(parts) != 3 {
 		return in, fiber.ErrBadRequest
 	}
-	budget, err := strconv.Atoi(string(parts["budget"]))
-	if err != nil || strconv.Itoa(budget) != string(parts["budget"]) {
-		return in, domain.ErrProfile
-	}
-	in.Profile, err = domain.NewProfile(strings.ReplaceAll(string(parts["preferences"]), "\r\n", "\n"), budget)
+	text := strings.ReplaceAll(string(parts["preferences"]), "\r\n", "\n")
+	in.Profile, err = parsePrices(text, parts["budget"], parts["price_categories"])
 	if err != nil {
 		return in, err
 	}

@@ -1,3 +1,6 @@
+import { isPriceCategory } from '@/shared/api';
+import type { PriceCategory } from '@/shared/api';
+
 export interface Balance {
   free: number;
   demo: number;
@@ -17,6 +20,8 @@ export interface Alternative extends Evidence {
   checked_on: string;
   price_rub: number | null;
   price_verified: boolean;
+  price_category?: PriceCategory;
+  adjacent_category?: boolean;
   indexed: boolean;
   stock: 'in_stock' | 'unknown';
   components: string[];
@@ -107,6 +112,13 @@ function alternative(value: unknown): value is Alternative {
     Number.isFinite(Date.parse(value.checked_on)) &&
     (value.price_rub === null || count(value.price_rub, 1)) &&
     typeof value.price_verified === 'boolean' &&
+    (value.price_category === undefined ||
+      (isPriceCategory(value.price_category) && value.price_rub !== null)) &&
+    (value.adjacent_category === undefined ||
+      value.adjacent_category === false ||
+      (value.adjacent_category === true &&
+        value.fit === 'strong' &&
+        value.price_category !== undefined)) &&
     typeof value.indexed === 'boolean' &&
     (value.stock === 'in_stock' || value.stock === 'unknown') &&
     list(value.components, text, 1, 300) &&

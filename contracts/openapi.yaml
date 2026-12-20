@@ -1,7 +1,7 @@
 openapi: 3.1.1
 info:
   title: ПоСоставу API
-  version: 1.1.0
+  version: 1.2.0
   description: |
     Гостевой режим ПоСоставу. Продуктовые методы доступны в Go по /v1 и через шлюз по /api/v1.
     Изменяющие запросы выполняются из того же источника с X-PoSostavu. Защищённая cookie выдаётся сервером.
@@ -168,14 +168,26 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [photo, preferences, budget]
+              required: [photo, preferences]
+              oneOf:
+                - required: [price_categories]
+                - required: [budget]
               properties:
                 photo:
                   type: string
                   format: binary
                 preferences:
                   $ref: '#/components/schemas/Preferences'
+                price_categories:
+                  type: string
+                  description: Список ценовых категорий в формате JSON. Пустой список включает все категории
+                  maxLength: 256
+                  contentMediaType: application/json
+                  contentSchema:
+                    $ref: '#/components/schemas/PriceCategories'
+                  example: '["affordable","premium"]'
                 budget:
+                  deprecated: true
                   type: string
                   enum: ['0', '500', '1000', '2000', '5000']
             encoding:
@@ -227,13 +239,19 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [source_key, preferences, budget]
+              required: [source_key, preferences]
+              oneOf:
+                - required: [price_categories]
+                - required: [budget]
               properties:
                 source_key:
                   $ref: '#/components/schemas/OperationKey'
                 preferences:
                   $ref: '#/components/schemas/Preferences'
+                price_categories:
+                  $ref: '#/components/schemas/PriceCategories'
                 budget:
+                  deprecated: true
                   type: integer
                   enum: [0, 500, 1000, 2000, 5000]
       responses:
@@ -410,6 +428,16 @@ components:
     OperationKey:
       type: string
       pattern: '^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$'
+    PriceCategory:
+      type: string
+      enum: [affordable, midrange, premium, luxury]
+    PriceCategories:
+      type: array
+      description: Порядок не влияет на подбор. Пустой список и все четыре категории снимают ограничение
+      maxItems: 4
+      uniqueItems: true
+      items:
+        $ref: '#/components/schemas/PriceCategory'
     Preferences:
       type: string
       minLength: 1
@@ -453,6 +481,12 @@ components:
         checked_on: { type: string, format: date }
         price_rub: { type: [integer, 'null'], minimum: 1 }
         price_verified: { type: boolean }
+        price_category:
+          $ref: '#/components/schemas/PriceCategory'
+        adjacent_category:
+          type: boolean
+          description: Предложение из соседней категории с сильным совпадением по составу
+          default: false
         indexed:
           type: boolean
           description: Сведения доступны только в поисковой выдаче

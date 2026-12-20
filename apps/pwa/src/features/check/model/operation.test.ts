@@ -12,7 +12,11 @@ const ticket = {
   started: Date.now(),
 };
 const signal = new AbortController().signal;
-const input = { preferences: 'Без отдушек', budget: 2000, photo: new Blob(['image']) };
+const input = {
+  preferences: 'Без отдушек',
+  budget: ['affordable', 'premium'] as const,
+  photo: new Blob(['image']),
+};
 const result = {
   verdict: 'unsuitable',
   conclusion: 'Этот шампунь вам не подходит.',
@@ -67,6 +71,22 @@ describe('submit once and recover across a dropped response', () => {
     };
     const check = (url: string) => isResult({ ...result, alternatives: [{ ...card, url }] });
     expect(check('https://www.letu.ru/product/item/1')).toBe(true);
+    const neighbor = {
+      ...card,
+      url: 'https://www.letu.ru/product/item/1',
+      price_rub: 1200,
+      price_category: 'midrange',
+      adjacent_category: true,
+    };
+    expect(isResult({ ...result, alternatives: [neighbor] })).toBe(true);
+    for (const invalid of [
+      { fit: 'partial' },
+      { price_category: 'extra' },
+      { price_rub: null },
+      { price_category: undefined },
+    ]) {
+      expect(isResult({ ...result, alternatives: [{ ...neighbor, ...invalid }] })).toBe(false);
+    }
     expect(check('javascript:alert(1)')).toBe(false);
     expect(check('https://www.letu.ru.evil.example/product/item/1')).toBe(false);
   });
@@ -105,6 +125,8 @@ describe('submit once and recover across a dropped response', () => {
       expect(options?.headers).toMatchObject({ 'Idempotency-Key': ticket.key, 'X-PoSostavu': '1' });
       expect(options?.cache).toBe('no-store');
       expect(options?.body).toBeInstanceOf(FormData);
+      expect((options?.body as FormData).get('price_categories')).toBe('["affordable","premium"]');
+      expect((options?.body as FormData).has('budget')).toBe(false);
     }
   });
   it('does not resubmit if session or result was lost after acceptance', async () => {

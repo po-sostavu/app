@@ -33,10 +33,12 @@ type Match struct {
 }
 
 type Alternative struct {
-	Card   Card
-	Fit    Fit
-	Reason string
-	Fact   string
+	Category int
+	Adjacent bool
+	Card     Card
+	Fit      Fit
+	Reason   string
+	Fact     string
 }
 
 // Rank discards unsupported suggestions independently of the primary assessment.
@@ -52,9 +54,26 @@ func (s Selection) Rank(matches []Match) (items []Alternative, incomplete bool) 
 			continue
 		}
 		seen[m.CardID] = true
-		items = append(items, Alternative{Card: card, Fit: m.Fit, Reason: reason, Fact: fact})
+		if card.adjacent && m.Fit != Strong {
+			continue
+		}
+		items = append(items, Alternative{
+			Category: card.category, Adjacent: card.adjacent,
+			Card: card.Card, Fit: m.Fit, Reason: reason, Fact: fact,
+		})
 	}
 	slices.SortFunc(items, compare)
+	neighbor := false
+	items = slices.DeleteFunc(items, func(item Alternative) bool {
+		if !item.Adjacent {
+			return false
+		}
+		if neighbor {
+			return true
+		}
+		neighbor = true
+		return false
+	})
 	return items[:min(len(items), 3)], incomplete
 }
 
@@ -107,6 +126,7 @@ func priority(yes bool) int {
 func compare(a, b Alternative) int {
 	return cmp.Or(
 		cmp.Compare(priority(a.Fit == Strong), priority(b.Fit == Strong)),
+		cmp.Compare(priority(!a.Adjacent), priority(!b.Adjacent)),
 		cmp.Compare(priority(a.Card.Stock == InStock), priority(b.Card.Stock == InStock)),
 		cmp.Compare(priority(a.Card.PriceVerified), priority(b.Card.PriceVerified)),
 		cmp.Compare(price(a.Card), price(b.Card)),

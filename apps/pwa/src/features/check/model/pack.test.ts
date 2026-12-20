@@ -68,7 +68,7 @@ describe('current balance and recalculation', () => {
     };
     expect(parseTicket(saveTicket(current))).toEqual(current);
     await api.recalculate(
-      { preferences: 'Нужен глицерин', budget: 500 },
+      { preferences: 'Нужен глицерин', budget: [] },
       current.source,
       current.key,
       signal,
@@ -79,7 +79,7 @@ describe('current balance and recalculation', () => {
     expect(JSON.parse(String(opt?.body))).toEqual({
       source_key: current.source,
       preferences: 'Нужен глицерин',
-      budget: 500,
+      price_categories: [],
     });
   });
 });

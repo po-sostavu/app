@@ -1,8 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
-import { ProfileConflict, nextProfile, preferencesError, profileFrom } from './profile';
+import {
+  ProfileConflict,
+  budgetLabel,
+  nextProfile,
+  preferencesError,
+  profileFrom,
+} from './profile';
 
-const value = { preferences: 'Без отдушек', budget: 1000 } as const;
+const value = { preferences: 'Без отдушек', budget: ['affordable', 'premium'] } as const;
 
 describe('Профиль гостя', () => {
   it('проверяет границы с учётом пробелов и символов вне базовой плоскости Unicode', () => {
@@ -15,10 +21,44 @@ describe('Профиль гостя', () => {
 
   it('отличает отсутствие данных от повреждённой записи', () => {
     expect(profileFrom(undefined)).toBeNull();
-    for (const budget of ['500', -1, 1500, null]) {
+    for (const budget of [
+      '500',
+      -1,
+      1500,
+      null,
+      ['low'],
+      ['luxury', 'luxury'],
+      [0],
+      ['premium', null],
+    ]) {
       expect(() => profileFrom({ ...value, budget, revision: 'r' })).toThrow();
     }
-    expect(profileFrom({ ...value, budget: 0, revision: 'r' })?.budget).toBe(0);
+    expect(profileFrom({ ...value, budget: 0, revision: 'r' })?.budget).toEqual([]);
+  });
+
+  it('сохраняет текст и ревизию прежней записи и читает её бюджет', () => {
+    for (const [budget, categories] of [
+      [500, ['affordable']],
+      [1000, ['affordable']],
+      [2000, ['affordable', 'midrange']],
+      [5000, ['affordable', 'midrange', 'premium']],
+    ]) {
+      expect(profileFrom({ ...value, budget, revision: 'r' })).toEqual({
+        ...value,
+        budget: categories,
+        revision: 'r',
+      });
+    }
+  });
+
+  it('восстанавливает несмежный выбор и не учитывает порядок флажков', () => {
+    const first = nextProfile(null, null, value)!;
+    expect(
+      nextProfile(first, first.revision, { ...value, budget: ['premium', 'affordable'] }),
+    ).toBe(first);
+    expect(budgetLabel(first.budget)).toBe('Доступный · Премиальный');
+    expect(budgetLabel([])).toBe('Все ценовые категории');
+    expect(budgetLabel(['affordable', 'premium', 'luxury', 'midrange'])).toBe(budgetLabel([]));
   });
 
   it('меняет ревизию только при смене входных данных', () => {
@@ -26,7 +66,7 @@ describe('Профиль гостя', () => {
     expect(nextProfile(first, first.revision, { ...value, preferences: ' Без отдушек ' })).toEqual(
       first,
     );
-    const updated = nextProfile(first, first.revision, { ...value, budget: 0 })!;
+    const updated = nextProfile(first, first.revision, { ...value, budget: [] })!;
     expect(updated.revision).not.toEqual(first.revision);
     expect(nextProfile(updated, updated.revision, null)).toBeNull();
   });

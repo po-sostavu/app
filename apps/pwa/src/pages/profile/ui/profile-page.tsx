@@ -21,10 +21,11 @@ import { useCheck } from '@/features/check';
 
 import {
   ProfileConflict,
-  budgetLabel,
   budgetOptions,
+  categoryLabels,
   maxPreferences,
   preferencesError,
+  sameBudget,
   useProfile,
 } from '@/entities/profile';
 import type { Budget, Profile } from '@/entities/profile';
@@ -34,7 +35,7 @@ import styles from './profile-page.module.css';
 type Draft = { preferences: string; budget: Budget; revision: string | null };
 
 function currentValues(profile: Profile | null): Draft {
-  return profile ?? { preferences: '', budget: 0, revision: null };
+  return profile ?? { preferences: '', budget: [], revision: null };
 }
 
 export function ProfilePage() {
@@ -67,7 +68,7 @@ export function ProfilePage() {
   const changed =
     !profile ||
     profile.preferences !== values.preferences.trim() ||
-    profile.budget !== values.budget;
+    !sameBudget(profile.budget, values.budget);
 
   const updateResult = !!profile && changed && !stale && canReassess;
   function edit(value: Partial<Draft>) {
@@ -121,14 +122,11 @@ export function ProfilePage() {
 
   return (
     <Stack className={styles.profile} gap="lg">
-      <Stack gap="sm">
-        <Title order={1} className={styles.title}>
-          Мой профиль
-        </Title>
-        <Text c="dimmed">Укажите, какой шампунь вы ищете и сколько готовы потратить.</Text>
-      </Stack>
+      <Title order={1} className={styles.title}>
+        Мой профиль
+      </Title>
       <Paper component="form" onSubmit={submit} className={styles.card}>
-        <Stack gap="lg">
+        <Stack gap="md">
           <div>
             <Textarea
               id="preferences"
@@ -154,24 +152,29 @@ export function ProfilePage() {
               {[...values.preferences].length} / {maxPreferences}
             </Text>
           </div>
-          <fieldset className={styles.fieldset} disabled={busy}>
-            <legend className={styles.label}>Бюджет на один флакон</legend>
+          <fieldset className={styles.fieldset} disabled={busy} aria-describedby="price-help">
+            <legend className={styles.label}>Ценовые категории</legend>
+            <Text id="price-help" size="sm" c="dimmed" className={styles.description}>
+              Можно выбрать несколько. Без отметок учтём все категории.
+            </Text>
             <div className={styles.choices}>
               {budgetOptions.map((option) => (
                 <label key={option} className={styles.option}>
                   <input
-                    type="radio"
+                    type="checkbox"
                     name="budget"
                     value={option}
-                    checked={values.budget === option}
-                    onChange={() => edit({ budget: option })}
+                    checked={values.budget.includes(option)}
+                    onChange={(event) => {
+                      const checked = event.currentTarget.checked;
+                      edit({
+                        budget: budgetOptions.filter((code) =>
+                          code === option ? checked : values.budget.includes(code),
+                        ),
+                      });
+                    }}
                   />
-                  <span>
-                    {values.budget === option && (
-                      <IconCheck size={17} stroke={2.2} aria-hidden="true" />
-                    )}
-                    {budgetLabel(option)}
-                  </span>
+                  <span>{categoryLabels[option]}</span>
                 </label>
               ))}
             </div>

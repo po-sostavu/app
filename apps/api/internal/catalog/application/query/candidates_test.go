@@ -35,7 +35,7 @@ func TestCandidates(t *testing.T) {
 		{0, "fragrance-free", []int{1, 3}},
 		{0, "с глицерином", []int{1, 2, 3, 6}},
 	} {
-		c := Select(catalog, original, test.text, test.budget).Candidates()
+		c := Select(catalog, original, test.text, Budget{Ceiling: test.budget}).Candidates()
 		ids := make([]int, len(c))
 		for i, item := range c {
 			ids[i] = item.ID

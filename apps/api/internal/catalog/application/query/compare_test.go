@@ -13,7 +13,7 @@ func TestRankByFitAndEvidence(t *testing.T) {
 		sample(3, 200, InStock, "Aqua", "Glycerin"),
 		sample(4, 100, InStock, "Aqua", "Betaine"),
 	}
-	set := Select(cards, original, "хочу глицерин и без SLES", 1000)
+	set := Select(cards, original, "хочу глицерин и без SLES", Budget{Ceiling: 1000})
 	matches := []Match{
 		{1, Strong, "Не указан нежелательный сульфат.", Without, "sles"},
 		{4, Partial, "Частично соответствует запросу.", Without, "Sodium Laureth Sulfate"},
@@ -33,7 +33,7 @@ func TestRankByFitAndEvidence(t *testing.T) {
 }
 
 func TestRejectFalseComparisons(t *testing.T) {
-	set := Select([]Card{sample(1, 100, Unknown, "Water", "Fragrance", "Keratin")}, []string{"Aqua", "Parfum", "Sodium Lauryl Sulfate"}, "хочу кератин", 500)
+	set := Select([]Card{sample(1, 100, Unknown, "Water", "Fragrance", "Keratin")}, []string{"Aqua", "Parfum", "Sodium Lauryl Sulfate"}, "хочу кератин", Budget{Ceiling: 500})
 	ok := Match{1, Strong, "Есть нужный вам кератин.", With, "Keratin"}
 	for _, m := range []Match{
 		{77, Strong, ok.Reason, With, "Keratin"},
