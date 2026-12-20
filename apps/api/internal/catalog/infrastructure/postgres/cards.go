@@ -50,7 +50,7 @@ func (c Catalog) Cards(ctx context.Context, now time.Time) ([]query.Card, error)
 			id = card.ID
 			card.URL = shopURL(host, path)
 			card.CheckedOn = date.Format(time.DateOnly)
-			applyFreshness(&card, source, age)
+			card = card.WithEvidence(source, age)
 			current = &card
 			invalid = card.URL == ""
 		}
@@ -67,15 +67,6 @@ func (c Catalog) Cards(ctx context.Context, now time.Time) ([]query.Card, error)
 		cards = append(cards, *current)
 	}
 	return cards, nil
-}
-
-func applyFreshness(c *query.Card, source string, age int) {
-	c.Indexed = source == "indexed"
-	fresh := source == "direct" && age >= 0 && age <= 7
-	c.PriceVerified = fresh && c.PriceRUB != nil
-	if !fresh && c.Stock == query.InStock {
-		c.Stock = query.Unknown
-	}
 }
 
 func shopURL(host, path string) string {

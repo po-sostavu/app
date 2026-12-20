@@ -51,19 +51,22 @@ type reader interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }
 
-func lookup(ctx context.Context, q reader, id command.Owner, key string) (command.Entry, error) {
+// A writer uses the instant taken after locking the guest for every expiry check.
+// A read outside the transaction uses the start of its own statement.
+func lookup(ctx context.Context, q reader, id command.Owner, key string, at *time.Time) (command.Entry, error) {
 	var e command.Entry
 	var fingerprint, common, body []byte
 	var version int
 	var now time.Time
 	err := q.QueryRowContext(ctx, `SELECT o.kind,o.input_hash,o.state,o.started_at,
-  coalesce(o.failure,''),coalesce(o.debit,''),r.common_key,coalesce(r.schema_version,0),r.sealed_document,statement_timestamp()
+  coalesce(o.failure,''),coalesce(o.debit,''),r.common_key,coalesce(r.schema_version,0),r.sealed_document,instant.as_of
   FROM analysis_operation o
   JOIN analysis_guest g USING (guest_hash)
   LEFT JOIN analysis_receipt r USING (guest_hash,request_key)
-  WHERE o.guest_hash=$1 AND o.request_key=$2 AND o.started_at>statement_timestamp()-$3::interval
-   AND g.created_at>statement_timestamp()-$4::interval`,
-		id[:], key, command.ReceiptLifetime, command.GuestLifetime).
+  CROSS JOIN (SELECT coalesce($5::timestamptz,statement_timestamp()) AS as_of) instant
+  WHERE o.guest_hash=$1 AND o.request_key=$2 AND o.started_at>instant.as_of-$3::interval
+   AND g.created_at>instant.as_of-$4::interval`,
+		id[:], key, command.ReceiptLifetime, command.GuestLifetime, at).
 		Scan(&e.Kind, &fingerprint, &e.State, &e.Started, &e.Failure, &e.Debit, &common, &version, &body, &now)
 	if errors.Is(err, sql.ErrNoRows) {
 		return e, command.ErrNotFound
@@ -75,99 +78,110 @@ func lookup(ctx context.Context, q reader, id command.Owner, key string) (comman
 	if version > 0 {
 		e.Sealed = &command.Document{Version: version, CommonKey: [32]byte(common), Body: body}
 	}
-	if e.State == command.Running && !now.Before(e.Started.Add(command.ReservationLifetime)) {
-		e.State, e.Failure = command.Unknown, command.ErrUnknown
-	}
+	e.Operation = e.At(now)
 	return e, nil
 }
 
 func (l Ledger) Lookup(ctx context.Context, id command.Owner, key string) (command.Entry, error) {
 	ctx, cancel := context.WithTimeout(ctx, l.Timeout)
 	defer cancel()
-	return lookup(ctx, l.DB, id, key)
+	return lookup(ctx, l.DB, id, key, nil)
 }
 
-func (l Ledger) Update(ctx context.Context, id command.Owner, key string, fn command.Decision) error {
+func (l Ledger) Update(ctx context.Context, id command.Owner, key string, write command.Write) (command.Commit, error) {
 	ctx, cancel := context.WithTimeout(ctx, l.Timeout)
 	defer cancel()
 	for attempt := 0; ; attempt++ {
-		err := l.updateOnce(ctx, id, key, fn)
+		saved, err := l.updateOnce(ctx, id, key, write)
+		if err == nil {
+			return saved, nil
+		}
 		var pg *pgconn.PgError
 		if attempt >= 1 || !errors.As(err, &pg) || (pg.Code != "40001" && pg.Code != "40P01") {
-			return err
+			return command.Commit{}, err
 		}
 		select {
 		case <-ctx.Done():
-			return ctx.Err()
+			return command.Commit{}, ctx.Err()
 		case <-time.After(20 * time.Millisecond):
 		}
 	}
 }
 
 // All writers lock the guest first. A claim never retains the lock across an AI call.
-func (l Ledger) updateOnce(ctx context.Context, id command.Owner, key string, fn command.Decision) error {
+func (l Ledger) updateOnce(ctx context.Context, id command.Owner, key string, write command.Write) (command.Commit, error) {
 	tx, err := l.DB.BeginTxx(ctx, nil)
 	if err != nil {
-		return err
+		return command.Commit{}, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	var g command.Locked
+	var saved command.Commit
+	var stored domain.Balance
+	var now time.Time
+	var busy bool
+	var previous *domain.Operation
 	var created time.Time
 	err = tx.QueryRowContext(ctx, `SELECT free_month,free_remaining,demo_remaining,created_at
    FROM analysis_guest WHERE guest_hash=$1 FOR UPDATE`, id[:]).
-		Scan(&g.Balance.Month, &g.Balance.Free, &g.Balance.Paid, &created)
+		Scan(&stored.Month, &stored.Free, &stored.Paid, &created)
 	if errors.Is(err, sql.ErrNoRows) {
-		return command.ErrSession
+		return command.Commit{}, command.ErrSession
 	}
 	if err != nil {
-		return err
+		return command.Commit{}, err
 	}
-	if err = tx.QueryRowContext(ctx, "SELECT clock_timestamp()").Scan(&g.Now); err != nil {
-		return err
+	if err = tx.QueryRowContext(ctx, "SELECT clock_timestamp()").Scan(&now); err != nil {
+		return command.Commit{}, err
 	}
-	if !g.Now.Before(created.Add(command.GuestLifetime)) {
-		return command.ErrSession
+	if !now.Before(created.Add(command.GuestLifetime)) {
+		return command.Commit{}, command.ErrSession
 	}
-	stored := g.Balance
-	g.Balance = g.Balance.At(g.Now)
 	_, err = tx.ExecContext(ctx, `UPDATE analysis_operation SET state='unknown',failure='unknown_outcome'
-   WHERE guest_hash=$1 AND state='running' AND started_at<=$2`, id[:], g.Now.Add(-command.ReservationLifetime))
+   WHERE guest_hash=$1 AND state='running' AND started_at<=$2`, id[:], now.Add(-domain.ReservationLifetime))
 	if err != nil {
-		return err
+		return command.Commit{}, err
 	}
-	prior, err := lookup(ctx, tx, id, key)
+	prior, err := lookup(ctx, tx, id, key, &now)
 	switch {
 	case err == nil:
-		g.Prior = &prior
+		previous = &prior.Operation
 	case errors.Is(err, command.ErrNotFound):
 		if _, err = tx.ExecContext(ctx, `DELETE FROM analysis_operation WHERE guest_hash=$1 AND request_key=$2 AND started_at<=$3`,
-			id[:], key, g.Now.Add(-command.ReceiptLifetime)); err != nil {
-			return err
+			id[:], key, now.Add(-command.ReceiptLifetime)); err != nil {
+			return command.Commit{}, err
 		}
-		if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM analysis_operation WHERE guest_hash=$1 AND state='running')`, id[:]).Scan(&g.Busy); err != nil {
-			return err
+		if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM analysis_operation WHERE guest_hash=$1 AND state='running')`, id[:]).Scan(&busy); err != nil {
+			return command.Commit{}, err
 		}
 	default:
-		return err
+		return command.Commit{}, err
 	}
-	change, err := fn(g)
+	account := domain.RestoreAccount(now, stored, previous, busy)
+	posting, err := write.Decide(account)
 	if err != nil {
-		return err
+		return command.Commit{}, err
 	}
-	if change == nil {
-		return tx.Commit()
-	}
-	if b := change.Balance; !stored.Month.Equal(b.Month) || stored.Free != b.Free || stored.Paid != b.Paid {
-		_, err = tx.ExecContext(ctx, `UPDATE analysis_guest SET free_month=$2,free_remaining=$3,demo_remaining=$4 WHERE guest_hash=$1`,
-			id[:], b.Month, b.Free, b.Paid)
-		if err != nil {
-			return err
+	saved.Posting = posting
+	if posting.Replay {
+		saved.Sealed = prior.Sealed
+	} else {
+		if b := posting.Balance; !stored.Month.Equal(b.Month) || stored.Free != b.Free || stored.Paid != b.Paid {
+			_, err = tx.ExecContext(ctx, `UPDATE analysis_guest SET free_month=$2,free_remaining=$3,demo_remaining=$4 WHERE guest_hash=$1`,
+				id[:], b.Month, b.Free, b.Paid)
+			if err != nil {
+				return command.Commit{}, err
+			}
 		}
+		entry := command.Entry{Operation: posting.Operation, Sealed: write.Sealed}
+		if err = writeEntry(ctx, tx, id, key, entry, previous != nil); err != nil {
+			return command.Commit{}, err
+		}
+		saved.Sealed = entry.Sealed
 	}
-	if err = writeEntry(ctx, tx, id, key, change.Operation, g.Prior != nil); err != nil {
-		return err
+	if err = tx.Commit(); err != nil {
+		return command.Commit{}, err
 	}
-	return tx.Commit()
+	return saved, nil
 }
 
 func writeEntry(ctx context.Context, tx *sqlx.Tx, id command.Owner, key string, e command.Entry, existing bool) error {

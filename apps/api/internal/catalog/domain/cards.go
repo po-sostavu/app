@@ -1,4 +1,4 @@
-package query
+package domain
 
 type Stock string
 
@@ -21,4 +21,16 @@ type Card struct {
 	Indexed       bool
 	Stock         Stock
 	Components    []string
+}
+
+// WithEvidence distinguishes an approximate price from a recent direct
+// observation. An old positive stock report cannot promise availability.
+func (c Card) WithEvidence(source string, ageDays int) Card {
+	c.Indexed = source == "indexed"
+	fresh := source == "direct" && ageDays >= 0 && ageDays <= 7
+	c.PriceVerified = fresh && c.PriceRUB != nil
+	if !fresh && c.Stock == InStock {
+		c.Stock = Unknown
+	}
+	return c
 }

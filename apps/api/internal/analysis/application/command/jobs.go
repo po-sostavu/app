@@ -189,7 +189,7 @@ func (j *Jobs) confirmed(ctx context.Context, p Permit) bool {
 	defer cancel()
 	r := p.request
 	e, err := j.ledger.Store.Lookup(read, r.Session.Owner(), r.Key)
-	if err != nil || e.State != Completed || e.Fingerprint != r.Fingerprint || !e.Started.Equal(p.started) {
+	if err != nil || e.State != domain.Completed || e.Fingerprint != r.Fingerprint || !e.Started.Equal(p.operation.Started) {
 		return false
 	}
 	if _, err = openResult(r.Session, r.Key, e); err != nil {

@@ -189,14 +189,13 @@ func TestDemoAcrossPools(t *testing.T) {
 
 type invalidWrite struct{ Ledger }
 
-func (l invalidWrite) Update(ctx context.Context, id command.Owner, key string, fn command.Decision) error {
-	return l.Ledger.Update(ctx, id, key, func(g command.Locked) (*command.Change, error) {
-		c, err := fn(g)
-		if c != nil && c.Operation.Sealed != nil {
-			c.Operation.Sealed.Version = 0
-		}
-		return c, err
-	})
+func (l invalidWrite) Update(ctx context.Context, id command.Owner, key string, w command.Write) (command.Commit, error) {
+	if w.Sealed != nil {
+		corrupted := *w.Sealed
+		corrupted.Version = 0
+		w.Sealed = &corrupted
+	}
+	return l.Ledger.Update(ctx, id, key, w)
 }
 
 func TestReceiptFailureRollsBackDebit(t *testing.T) {
@@ -261,6 +260,36 @@ func TestInterruptedAttempt(t *testing.T) {
 	}
 	if b, err := api.Limits(ctx, s); err != nil || b.Free != 1 {
 		t.Fatal("crash charged")
+	}
+}
+
+func TestOperationUsesOneDatabaseInstant(t *testing.T) {
+	ctx := t.Context()
+	db := testStore(t)
+	s := createGuest(t, db, 1)
+	req := request(s, 2)
+	id := s.Owner()
+	var start time.Time
+	err := db.DB.QueryRowContext(ctx, `INSERT INTO analysis_operation (guest_hash,request_key,kind,input_hash,started_at,state)
+        VALUES ($1,$2,'check',$3,clock_timestamp(),'running') RETURNING started_at`, id[:], req.Key, req.Fingerprint[:]).Scan(&start)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct {
+		age     time.Duration
+		want    domain.State
+		problem error
+	}{
+		{domain.ReservationLifetime - time.Microsecond, domain.Running, nil},
+		{domain.ReservationLifetime, domain.Unknown, nil},
+		{command.ReceiptLifetime - time.Microsecond, domain.Unknown, nil},
+		{command.ReceiptLifetime, "", command.ErrNotFound},
+	} {
+		now := start.Add(test.age)
+		op, err := lookup(ctx, db.DB, id, req.Key, &now)
+		if !errors.Is(err, test.problem) || op.State != test.want {
+			t.Errorf("at %v: state %q, err %v", test.age, op.State, err)
+		}
 	}
 }
 
