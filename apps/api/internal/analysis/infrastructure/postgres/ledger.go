@@ -78,7 +78,7 @@ func lookup(ctx context.Context, q reader, id command.Owner, key string, at *tim
 	if version > 0 {
 		e.Sealed = &command.Document{Version: version, CommonKey: [32]byte(common), Body: body}
 	}
-	e.Operation = e.Operation.At(now)
+	e.Operation = e.At(now)
 	return e, nil
 }
 
