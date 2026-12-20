@@ -44,6 +44,19 @@ func TestCatalogPostgres(t *testing.T) {
 		cards[5].Stock != query.Unavailable || cards[3].PriceVerified || !cards[2].PriceVerified || cards[2].Stock != query.InStock {
 		t.Fatal("catalog order or evidence")
 	}
+	original := []string{"Aqua", "Sodium Laureth Sulfate", "Parfum"}
+	if len(query.Select(cards, original, "Мне нужен шампунь без отдушек", 0).Candidates()) != 0 {
+		t.Fatal("all demo products declare perfume")
+	}
+	selection := query.Select(cards, original, "Без SLES", 1000)
+	candidates := selection.Candidates()
+	if len(candidates) != 2 || candidates[0].ID != 4 || candidates[1].ID != 9 {
+		t.Fatal("budget and missing price")
+	}
+	items, incomplete := selection.Rank([]query.Match{{CardID: 4, Fit: query.Strong, Difference: query.Without, Ingredient: "SLES", Reason: "В составе нет указанного вами сульфата."}})
+	if incomplete || len(items) != 1 || items[0].Card.PriceVerified || items[0].Card.Stock != query.Unknown {
+		t.Fatal("evidence changed")
+	}
 	cards, err = catalog.Cards(ctx, date.Add(time.Minute))
 	if err != nil || len(cards) != 10 || cards[2].Stock != query.Unknown || cards[2].PriceVerified {
 		t.Fatal("old observation after midnight")
