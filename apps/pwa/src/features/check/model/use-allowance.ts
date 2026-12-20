@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { useNetwork } from '@mantine/hooks';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -8,7 +8,8 @@ import { record } from '@/shared/analytics';
 
 import { Failure, codeOf } from '../api/client';
 import { api, ensureGuest } from '../api/runtime';
-import { activate, empty, parseActivation } from './pack';
+import type { Offer } from './contract';
+import { activate, empty, parseActivation, sameOffer } from './pack';
 import type { Activation } from './pack';
 import { expired } from './ticket';
 
@@ -55,17 +56,24 @@ export function refreshBalance(client: QueryClient) {
 export function useAllowance(onSessionLost: () => void) {
   const client = useQueryClient();
   const { online } = useNetwork();
-  const pending = useRef<Activation | null>(null);
+  const [pending, setPending] = useState(read);
+  function remember(value: Activation | null) {
+    save(value);
+    setPending(value);
+  }
   const active = useRef<AbortController | null>(null);
   const query = useQuery({
     queryKey: balanceKey,
     enabled: online,
-    queryFn: ({ signal }) =>
-      ensureGuest(signal, () => {
-        pending.current = null;
-        save(null);
+    queryFn: async ({ signal }) => {
+      const result = await ensureGuest(signal, () => {
+        remember(null);
         onSessionLost();
-      }),
+      });
+      // Another tab or a previous attempt may already have credited the pack.
+      if (!signal.aborted && !empty(result) && !active.current) remember(null);
+      return result;
+    },
     networkMode: 'always',
     retry: false,
     refetchOnWindowFocus: 'always',
@@ -97,8 +105,7 @@ export function useAllowance(onSessionLost: () => void) {
         const balance = await activate(api, value, controller.signal);
         await client.cancelQueries({ queryKey: balanceKey });
         client.setQueryData(balanceKey, balance);
-        pending.current = null;
-        save(null);
+        remember(null);
         notify();
       } finally {
         active.current = null;
@@ -106,34 +113,29 @@ export function useAllowance(onSessionLost: () => void) {
     },
     onError: (e) => {
       const code = codeOf(e);
+      if (code === 'invalid_pack' || code === 'key_conflict' || code === 'session_required')
+        remember(null);
       record({
         kind: 'request_failed',
         reason: code === 'offline' || code === 'timeout' ? code : 'response',
       });
-      void client.invalidateQueries({ queryKey: balanceKey });
+      // A lost response can hide a committed purchase from every tab.
+      refreshBalance(client);
     },
   });
   const balance = query.isError ? undefined : query.data;
   const exhausted = balance && empty(balance);
-  const resetPack = pack.reset;
-  useEffect(() => {
-    // A follow-up GET can confirm activation after the POST response was lost.
-    if (!balance || pack.isPending || empty(balance)) return;
-    if (pack.isError) resetPack();
-    if (!(pending.current || read())) return;
-    pending.current = null;
-    save(null);
-    notify();
-  }, [balance, pack.isPending, pack.isError, resetPack]);
-  function claim() {
+  function claim(offer: Offer) {
     if (!exhausted || pack.isPending || active.current) return;
-    let value = pending.current ?? read();
-    if (!value || expired(value)) {
-      value = { key: crypto.randomUUID(), started: Date.now() };
-      record({ kind: 'demo_requested' });
+    if (pending && !sameOffer(pending.offer, offer)) return;
+    if (pending && expired(pending)) {
+      remember(null);
+      void query.refetch();
+      return;
     }
-    pending.current = value;
-    save(value);
+    const value = pending ?? { key: crypto.randomUUID(), started: Date.now(), offer };
+    if (!pending) record({ kind: 'trial_pack_requested' });
+    remember(value);
     pack.mutate(value);
   }
   return {
@@ -142,7 +144,12 @@ export function useAllowance(onSessionLost: () => void) {
     claim,
     error: query.error ? codeOf(query.error) : null,
     claiming: pack.isPending,
-    claimFailed: pack.isError && exhausted,
+    pendingOffer: exhausted && !pack.isPending ? pending?.offer : undefined,
+    selectionChanged:
+      exhausted &&
+      !pending &&
+      pack.isError &&
+      (codeOf(pack.error) === 'invalid_pack' || codeOf(pack.error) === 'key_conflict'),
     refreshing: query.isFetching,
     refresh: () => void query.refetch(),
   };

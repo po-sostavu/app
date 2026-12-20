@@ -18,15 +18,10 @@
   line-height: 1.35;
   letter-spacing: -0.025em;
 }
-.rules,
-.pack {
+.rules {
   padding: clamp(16px, 4vw, 24px);
   border-radius: 20px;
   background: var(--app-surface);
-}
-.pack {
-  background: var(--app-tint);
-  border-color: transparent;
 }
 .icon {
   color: var(--app-accent);

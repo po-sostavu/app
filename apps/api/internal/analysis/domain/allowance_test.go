@@ -13,7 +13,7 @@ func TestResetAtMoscowMidnight(t *testing.T) {
 			t.Fatal(err)
 		}
 		b := Balance{}.At(midnight.Add(-time.Hour))
-		b.Free, b.Demo = 1, 7
+		b.Free, b.Paid = 1, 7
 		if !b.NextReset().Equal(midnight) {
 			t.Fatal("wrong reset")
 		}
@@ -21,19 +21,20 @@ func TestResetAtMoscowMidnight(t *testing.T) {
 			t.Error("early reset")
 		}
 		after := b.At(midnight.UTC())
-		if after.Free != 10 || after.Demo != 7 {
+		if after.Free != 10 || after.Paid != 7 {
 			t.Fatalf("bad reset: %+v", after)
 		}
 		after, source, err := after.Spend()
-		if err != nil || source != Free || after.At(midnight.Add(time.Hour)).Free != 9 || after.Demo != 7 {
+		if err != nil || source != Free || after.At(midnight.Add(time.Hour)).Free != 9 || after.Paid != 7 {
 			t.Error("free first")
 		}
 	}
 }
 
-func TestRepeatedDemo(t *testing.T) {
+func TestRepeatedPack(t *testing.T) {
+	pack, _ := FindPack(LegacyPackID)
 	b := Balance{}.At(time.Unix(1800000000, 0))
-	if _, err := b.Activate(); !errors.Is(err, ErrRemaining) {
+	if _, err := b.Purchase(pack); !errors.Is(err, ErrRemaining) {
 		t.Fatal("early demo")
 	}
 	for range 10 {
@@ -47,17 +48,17 @@ func TestRepeatedDemo(t *testing.T) {
 		if _, _, err := b.Spend(); !errors.Is(err, ErrEmpty) {
 			t.Error("negative allowance")
 		}
-		next, err := b.Activate()
-		if err != nil || next.Demo != 20 || next.Free != 0 {
+		next, err := b.Purchase(pack)
+		if err != nil || next.Paid != 20 || next.Free != 0 {
 			t.Fatal("demo")
 		}
 		b = next
-		if _, err := b.Activate(); !errors.Is(err, ErrRemaining) {
+		if _, err := b.Purchase(pack); !errors.Is(err, ErrRemaining) {
 			t.Fatal("overlapping packs")
 		}
 		for range 20 {
 			next, source, err := b.Spend()
-			if err != nil || source != Demo {
+			if err != nil || source != PackDebit {
 				t.Fatal("demo debit")
 			}
 			b = next

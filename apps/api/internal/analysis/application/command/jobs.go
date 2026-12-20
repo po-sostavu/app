@@ -196,7 +196,7 @@ func (j *Jobs) confirmed(ctx context.Context, p Permit) bool {
 		return false
 	}
 	if e.Debit != "" {
-		tracking.Record(ctx, tracking.Debit{Demo: e.Debit == domain.Demo})
+		tracking.Record(ctx, tracking.Debit{Demo: e.Debit == domain.PackDebit})
 	}
 	return true
 }

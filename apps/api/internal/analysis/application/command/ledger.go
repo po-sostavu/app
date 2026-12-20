@@ -93,6 +93,10 @@ type Ledger struct {
 }
 
 func (l Ledger) Activate(ctx context.Context, s Session, key string) (domain.Balance, error) {
+	return l.Purchase(ctx, s, key, domain.LegacyPackID)
+}
+
+func (l Ledger) Purchase(ctx context.Context, s Session, key, offerID string) (domain.Balance, error) {
 	var result domain.Balance
 	if s == (Session{}) {
 		return result, ErrSession
@@ -100,22 +104,31 @@ func (l Ledger) Activate(ctx context.Context, s Session, key string) (domain.Bal
 	if !ValidKey(key) {
 		return result, ErrInvalidKey
 	}
+	offer, ok := domain.FindPack(offerID)
+	if !ok {
+		return result, domain.ErrPack
+	}
+	fingerprint := s.Fingerprint([]byte(Activate), []byte(offer.ID))
+	if offer.ID == domain.LegacyPackID {
+		// The v1 endpoint had no body and always meant the same twenty checks.
+		fingerprint = s.Fingerprint([]byte(Activate))
+	}
 	var created bool
 	var rejected Problem
 	err := l.Store.Update(ctx, s.Owner(), key, func(g Locked) (*Change, error) {
 		created = false
 		if e := g.Prior; e != nil {
-			if e.Kind != Activate {
+			if e.Kind != Activate || e.Fingerprint != fingerprint {
 				return nil, ErrKeyConflict
 			}
 			if e.State != Completed {
 				return nil, e.Failure
 			}
-			result = domain.Balance{Month: domain.Balance{}.At(e.Started).Month, Demo: domain.DemoChecks}
+			result = domain.Balance{Month: domain.Balance{}.At(e.Started).Month, Paid: offer.Checks}
 			return nil, nil
 		}
-		next, err := g.Balance.Activate()
-		op := Entry{Kind: Activate, Started: g.Now, Fingerprint: s.Fingerprint([]byte(Activate)), State: Completed}
+		next, err := g.Balance.Purchase(offer)
+		op := Entry{Kind: Activate, Started: g.Now, Fingerprint: fingerprint, State: Completed}
 		if errors.Is(err, domain.ErrRemaining) {
 			op.State, op.Failure = Failed, ErrRemaining
 		} else if err != nil {
@@ -133,7 +146,7 @@ func (l Ledger) Activate(ctx context.Context, s Session, key string) (domain.Bal
 			tracking.Record(ctx, tracking.Finished{Outcome: tracking.InvalidInput})
 			return domain.Balance{}, rejected
 		}
-		tracking.Record(ctx, tracking.Activated{})
+		tracking.Record(ctx, tracking.Activated{Checks: offer.Checks})
 	}
 	return result, nil
 }

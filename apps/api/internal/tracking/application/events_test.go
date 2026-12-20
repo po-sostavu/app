@@ -47,7 +47,8 @@ func TestContract(t *testing.T) {
 		t.Fatal("incorrect recalculation")
 	}
 	ctx = Start(t.Context(), port, Activate)
-	Record(ctx, Activated{})
+	Record(ctx, Activated{Checks: 100})
+	Record(ctx, Activated{Checks: 5})
 	Record(ctx, Debit{Demo: true})
 	Record(ctx, Finished{Success})
 	if len(seen) != 7 || seen[6].Operation != Activate {

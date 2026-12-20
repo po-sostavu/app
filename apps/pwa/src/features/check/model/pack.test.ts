@@ -1,13 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { apiClient } from '../api/client';
+import { readBalance } from './contract';
 import { activate, parseActivation } from './pack';
 import { parseTicket, saveTicket } from './ticket';
 
-const pending = { key: '0d5024a3-4f4a-4f48-b0d7-36bb07502d85', started: Date.now() };
+const offer = { id: 'checks-20-v1', checks: 20, price_rub: 199, payment: 'test' } as const;
+const pending = { offer, key: '0d5024a3-4f4a-4f48-b0d7-36bb07502d85', started: Date.now() };
 const signal = new AbortController().signal;
 const state = (free: number, demo: number) =>
-  Response.json({ free, demo, reset_at: '2027-01-01T00:00:00+03:00' });
+  Response.json({ free, demo, paid: demo, offers: [offer], reset_at: '2027-01-01T00:00:00+03:00' });
 
 describe('current balance and recalculation', () => {
   it('ignores a historical activation response and reads the real balance', async () => {
@@ -17,10 +19,11 @@ describe('current balance and recalculation', () => {
       .mockResolvedValueOnce(state(0, 20))
       .mockResolvedValueOnce(state(0, 19));
     const result = await activate(apiClient('/api', send), pending, signal);
-    expect(result.demo).toBe(19);
+    expect(result.paid).toBe(19);
+    expect(JSON.parse(String(send.mock.calls[1]?.[1]?.body))).toEqual({ offer_id: offer.id });
     expect(send.mock.calls.map(([url]) => url)).toEqual([
       '/api/v1/limits',
-      '/api/v1/demo-packs',
+      '/api/v1/packs',
       '/api/v1/limits',
     ]);
   });
@@ -33,7 +36,7 @@ describe('current balance and recalculation', () => {
     const api = apiClient('/api', send);
     await expect(activate(api, pending, signal)).rejects.toMatchObject({ code: 'network' });
     const result = await activate(api, pending, signal);
-    expect(result.demo).toBe(20);
+    expect(result.paid).toBe(20);
     expect(send.mock.calls.filter(([, opt]) => opt?.method === 'POST')).toHaveLength(1);
   });
   it('preserves the pending key after a gateway failure and rejects expired state', async () => {
@@ -55,13 +58,50 @@ describe('current balance and recalculation', () => {
       expect(opt?.headers).toMatchObject({ 'Idempotency-Key': pending.key });
     expect(parseActivation(JSON.stringify({ ...pending, started: 0 }))).toBeNull();
   });
+  it('не подтверждает изменившуюся цену, другой пакет и оплату вне пробного режима', async () => {
+    for (const changed of [
+      { price_rub: 210 },
+      { id: 'other' },
+      { checks: 5 },
+      { payment: 'live' },
+    ]) {
+      const send = vi.fn<typeof fetch>().mockResolvedValueOnce(
+        Response.json({
+          free: 0,
+          paid: 0,
+          reset_at: '2027-01-01T00:00:00+03:00',
+          offers: [{ ...offer, ...changed }],
+        }),
+      );
+      await expect(activate(apiClient('/api', send), pending, signal)).rejects.toMatchObject({
+        code: 'invalid_pack',
+      });
+      expect(send).toHaveBeenCalledTimes(1);
+    }
+    expect(
+      parseActivation(JSON.stringify({ ...pending, offer: { ...offer, payment: 'live' } })),
+    ).toBeNull();
+  });
+  it('принимает старый баланс без покупки и не суммирует два имени одного остатка', () => {
+    const before = { free: 10, demo: 5, reset_at: '2027-01-01T00:00:00+03:00' };
+    expect(readBalance(before)).toEqual({
+      free: 10,
+      paid: 5,
+      reset_at: before.reset_at,
+      offers: [],
+    });
+    expect(readBalance({ ...before, paid: 5, offers: [offer] })?.paid).toBe(5);
+    expect(readBalance({ ...before, paid: 3 })).toBeNull();
+    expect(readBalance({ ...before, paid: 5, offers: [offer, offer] })?.offers).toEqual([]);
+  });
   it('uses the owner receipt and sends only the updated inputs, without a photo', async () => {
     const send = vi
       .fn<typeof fetch>()
       .mockResolvedValueOnce(Response.json({ state: 'processing' }, { status: 202 }));
     const api = apiClient('/api', send);
     const current = {
-      ...pending,
+      key: pending.key,
+      started: pending.started,
       source: crypto.randomUUID(),
       revision: crypto.randomUUID(),
       accepted: false,

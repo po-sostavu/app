@@ -16,7 +16,7 @@ export function explanation(code: Problem) {
     case 'analysis_invalid':
       return 'Не удалось подтвердить выводы по этикетке. Проверку не списали.';
     case 'limit_exhausted':
-      return 'Бесплатные и демонстрационные проверки закончились.';
+      return 'Бесплатные и оплаченные проверки закончились.';
     case 'invalid_profile':
     case 'changed':
       return 'Проверьте актуальные предпочтения и бюджет в профиле.';

@@ -39,7 +39,7 @@ func createGuest(t *testing.T, l Ledger, free int) command.Session {
 	t.Helper()
 	api := command.Ledger{Store: l}
 	s, b, err := api.Open(t.Context(), command.Session{})
-	if err != nil || b.Free != 10 || b.Demo != 0 {
+	if err != nil || b.Free != 10 || b.Paid != 0 {
 		t.Fatalf("open: %v", err)
 	}
 	id := s.Owner()
@@ -172,17 +172,17 @@ func TestDemoAcrossPools(t *testing.T) {
 	if err = services[0].Complete(ctx, p, fixture); err != nil {
 		t.Fatal(err)
 	}
-	if snap, err := services[1-winner].Activate(ctx, s, request(s, winner).Key); err != nil || snap.Demo != 20 {
+	if snap, err := services[1-winner].Activate(ctx, s, request(s, winner).Key); err != nil || snap.Paid != 20 {
 		t.Fatalf("activation replay: %v", err)
 	}
-	if remaining, err := services[1].Limits(ctx, s); err != nil || remaining.Demo != 19 {
+	if remaining, err := services[1].Limits(ctx, s); err != nil || remaining.Paid != 19 {
 		t.Fatal("balance reset on replay")
 	}
 	owner := s.Owner()
 	if _, err = a.DB.Exec("UPDATE analysis_guest SET free_month=free_month-interval '1 month' WHERE guest_hash=$1", owner[:]); err != nil {
 		t.Fatal(err)
 	}
-	if next, err := services[1].Limits(ctx, s); err != nil || next.Free != domain.MonthlyChecks || next.Demo != 19 {
+	if next, err := services[1].Limits(ctx, s); err != nil || next.Free != domain.MonthlyChecks || next.Paid != 19 {
 		t.Fatal("demo not carried over")
 	}
 }
@@ -288,7 +288,7 @@ func TestReceiptExpiry(t *testing.T) {
 	}
 	errs := simultaneous(func(int) error {
 		result, err := api.Activate(ctx, s, req.Key)
-		if err == nil && result.Demo != 20 {
+		if err == nil && result.Paid != 20 {
 			return errors.New("wrong snapshot")
 		}
 		return err
