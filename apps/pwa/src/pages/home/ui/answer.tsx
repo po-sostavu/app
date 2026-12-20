@@ -13,12 +13,13 @@ import {
   IconZoomExclamation,
 } from '@tabler/icons-react';
 
-import type { Result } from '@/features/check';
+import type { LabelFrame, Result } from '@/features/check';
 import { BalancePanel } from '@/features/check';
 
 import { Alternatives } from './alternatives';
 import styles from './answer.module.css';
 import home from './home-page.module.css';
+import { PhotoViewer } from './photo-viewer';
 import { ProfileLink } from './profile-link';
 
 const verdictIcons = {
@@ -91,7 +92,15 @@ function Ingredients({ result }: { result: Result }) {
   );
 }
 
-export function Answer({ result, reset }: { result: Result; reset: () => void }) {
+export function Answer({
+  result,
+  original,
+  reset,
+}: {
+  result: Result;
+  original: LabelFrame | null;
+  reset: () => void;
+}) {
   const heading = useRef<HTMLHeadingElement>(null);
   const choices = useRef<HTMLHeadingElement>(null);
   const Status = verdictIcons[result.verdict];
@@ -125,6 +134,7 @@ export function Answer({ result, reset }: { result: Result; reset: () => void })
             ) : (
               <Reasons items={result.reasons} />
             )}
+            {original && <PhotoViewer original frame={original} />}
             {result.alternatives.length > 0 && (
               <Button
                 variant="default"
