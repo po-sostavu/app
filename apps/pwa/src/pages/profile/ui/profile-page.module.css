@@ -1,0 +1,90 @@
+.profile {
+  max-width: 680px;
+  width: 100%;
+  margin-inline: auto;
+}
+.title {
+  font-size: clamp(1.75rem, 5vw, 2.25rem);
+  font-weight: 720;
+  letter-spacing: -0.035em;
+}
+.card {
+  background: light-dark(white, var(--mantine-color-dark-7));
+  padding: clamp(16px, 4vw, 28px);
+  border-radius: 20px;
+}
+.label {
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  padding: 0;
+}
+.description {
+  line-height: 1.55;
+  margin: 4px 0 12px;
+}
+.input {
+  font-size: 1rem;
+  line-height: 1.55;
+  padding: 12px 14px;
+}
+.input::placeholder {
+  color: var(--mantine-color-dimmed);
+  opacity: 1;
+}
+.fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.choices {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.option {
+  position: relative;
+  cursor: pointer;
+}
+.option:last-child {
+  grid-column: 1 / -1;
+}
+.option input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+.option span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 46px;
+  gap: 4px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  border-radius: 12px;
+  border: 1px solid var(--mantine-color-default-border);
+}
+.option input:focus-visible + span {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: 2px;
+}
+.option input:checked + span {
+  background: light-dark(var(--mantine-color-eco-1), var(--mantine-color-eco-8));
+  border-color: light-dark(var(--mantine-color-eco-6), var(--mantine-color-eco-4));
+  color: light-dark(var(--mantine-color-eco-8), var(--mantine-color-eco-1));
+  font-weight: 750;
+}
+@media (min-width: 40em) {
+  .choices {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@media (hover: hover) {
+  .option:hover span {
+    border-color: var(--mantine-color-eco-5);
+  }
+}
