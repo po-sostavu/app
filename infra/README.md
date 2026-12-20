@@ -137,7 +137,7 @@ docker compose --env-file infra/.env -f infra/compose.yaml down
 
 ## Образы
 
-Dockerfile API использует Go `1.27.3` для сборки и Alpine `3.24.4` для выполнения. Локальный образ PostgreSQL собирается из официального `18.6-alpine3.24` через [`postgres/Dockerfile`](postgres/Dockerfile). Эти базовые образы зафиксированы digest. В runtime API, миграций, PostgreSQL и шлюза устанавливается `zlib >= 1.4-r0`. Обновление образов проверяется сборкой и запуском. Локальные образы — `posostavu-api:local`, `posostavu-migrate:local`, `posostavu-postgres:local` и `posostavu-pwa:local`.
+Dockerfile API использует Go `1.27.5` для сборки и Alpine `3.24.4` для выполнения. Локальный образ PostgreSQL собирается из официального `18.6-alpine3.24` через [`postgres/Dockerfile`](postgres/Dockerfile). Эти базовые образы зафиксированы digest. В runtime API, миграций, PostgreSQL и шлюза устанавливается `zlib >= 1.4-r0`. Обновление образов проверяется сборкой и запуском. Локальные образы — `posostavu-api:local`, `posostavu-migrate:local`, `posostavu-postgres:local` и `posostavu-pwa:local`.
 
 ```sh
 docker build --target api -t posostavu-api:local apps/api
