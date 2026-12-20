@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
 
 import { Alert, Button, Group, Loader, Stack, Text, Title } from '@mantine/core';
-import { IconCamera, IconPhoto, IconTrash } from '@tabler/icons-react';
+import { IconCamera, IconCrop, IconPhoto, IconTrash } from '@tabler/icons-react';
 
 import type { LabelPhoto } from '@/features/check';
 
@@ -11,6 +11,7 @@ import { record } from '@/shared/analytics';
 import { PhotoError, acceptedTypes } from '../model/photo';
 import { preparePhoto } from '../model/prepare';
 import { Camera } from './camera';
+import { CropDialog } from './crop-dialog';
 import { LabelGuide } from './label-guide';
 import styles from './photo-picker.module.css';
 import { PhotoViewer } from './photo-viewer';
@@ -21,6 +22,26 @@ type Props = {
   disabled?: boolean;
   onPreparing?: (busy: boolean) => void;
 };
+
+function CropButton({ photo, onChange, disabled }: Props & { photo: LabelPhoto }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button
+        variant="light"
+        leftSection={<IconCrop size={18} aria-hidden="true" />}
+        aria-haspopup="dialog"
+        disabled={disabled}
+        onClick={() => setOpen(true)}
+      >
+        Обрезать
+      </Button>
+      {open && !disabled && (
+        <CropDialog photo={photo} onClose={() => setOpen(false)} onApply={onChange} />
+      )}
+    </>
+  );
+}
 
 export function PhotoPicker({ photo, onChange, disabled = false, onPreparing }: Props) {
   const file = useRef<HTMLInputElement>(null);
@@ -149,10 +170,14 @@ export function PhotoPicker({ photo, onChange, disabled = false, onPreparing }: 
       </div>
       {photo ? (
         <Group justify="space-between" gap="xs">
-          <Text size="sm" c="dimmed">
-            {photo.upload.width} × {photo.upload.height} ·{' '}
-            {Math.ceil(photo.upload.blob.size / 1024)} КБ
-          </Text>
+          <CropButton
+            photo={photo}
+            onChange={(next) => {
+              setError('');
+              onChange(next);
+            }}
+            disabled={busy}
+          />
           <Button
             color="red"
             variant="subtle"
