@@ -34,7 +34,9 @@ func TestStrictRecalculation(t *testing.T) {
 
 func TestUploadBoundary(t *testing.T) {
 	img := image.NewGray(image.Rect(0, 0, 500, 240))
-	img.SetGray(0, 0, color.Gray{Y: 255})
+	for y := range 150 {
+		img.SetGray(0, y, color.Gray{Y: 255})
+	}
 	var data bytes.Buffer
 	if err := png.Encode(&data, img); err != nil {
 		t.Fatal(err)
