@@ -1,6 +1,7 @@
 import {
   Button,
   CloseButton,
+  Modal,
   Paper,
   createTheme,
   defaultVariantColorsResolver,
@@ -52,6 +53,7 @@ export const theme = createTheme({
   components: {
     Button: Button.extend({ defaultProps: { size: 'md', radius: 'md', mih: 48 } }),
     CloseButton: CloseButton.extend({ defaultProps: { size: 44 } }),
+    Modal: Modal.extend({ defaultProps: { attributes: { header: { role: 'presentation' } } } }),
     Paper: Paper.extend({ defaultProps: { radius: 'md', withBorder: true, shadow: 'none' } }),
   },
 });
