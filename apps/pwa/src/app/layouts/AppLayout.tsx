@@ -48,17 +48,26 @@ function ThemeMenu() {
       ?.setAttribute('content', scheme === 'dark' ? '#101b17' : '#f7f9f5');
   }, [scheme]);
   return (
-    <Menu position="bottom-end" radius="lg" shadow="sm" width={235} returnFocus>
+    <Menu
+      position="bottom-end"
+      radius="lg"
+      shadow="sm"
+      width={235}
+      withinPortal={false}
+      withInitialFocusPlaceholder={false}
+      returnFocus
+    >
       <Menu.Target>
         <ActionIcon size={44} variant="subtle" aria-label="Выбрать тему" title="Выбрать тему">
           <Icon stroke={1.7} size={23} aria-hidden="true" />
         </ActionIcon>
       </Menu.Target>
       <Menu.Dropdown>
-        <Menu.Label>Оформление</Menu.Label>
+        <Menu.Label aria-hidden="true">Оформление</Menu.Label>
         {schemes.map(({ id, title, icon: OptionIcon }) => (
           <Menu.Item
             key={id}
+            data-autofocus={colorScheme === id ? true : undefined}
             mih={46}
             onClick={() => setColorScheme(id)}
             aria-label={colorScheme === id ? title + ', выбрана' : title}
