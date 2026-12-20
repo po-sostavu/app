@@ -1,18 +1,20 @@
 import { Anchor, AppShell, Group, Stack, Text } from '@mantine/core';
-import { IconScan, IconUserCircle } from '@tabler/icons-react';
+import { IconScan, IconUserCheck, IconUserCircle } from '@tabler/icons-react';
 import { Link, NavLink, Outlet } from 'react-router';
 
 import { InstallAppButton } from '@/features/install-app';
 
+import { useProfile } from '@/entities/profile';
+
 import { PwaStatus } from '../pwa/PwaStatus';
 import styles from './AppLayout.module.css';
 
-const navigation = [
-  { to: '/', label: 'Анализ', icon: IconScan },
-  { to: '/profile', label: 'Профиль', icon: IconUserCircle },
-];
-
 export function AppLayout() {
+  const { data: profile } = useProfile();
+  const navigation = [
+    { to: '/', label: 'Анализ', icon: IconScan },
+    { to: '/profile', label: 'Профиль', icon: profile ? IconUserCheck : IconUserCircle },
+  ];
   return (
     <AppShell
       header={{ height: 'calc(56px + env(safe-area-inset-top, 0px))' }}
@@ -48,7 +50,13 @@ export function AppLayout() {
       <AppShell.Footer>
         <nav aria-label="Основные разделы" className={`${styles.container} ${styles.bottomNav}`}>
           {navigation.map(({ to, label, icon: Icon }) => (
-            <NavLink key={to} to={to} end className={styles.navLink}>
+            <NavLink
+              key={to}
+              to={to}
+              end
+              className={styles.navLink}
+              aria-label={to === '/profile' && profile ? 'Профиль заполнен' : undefined}
+            >
               <Icon size={24} stroke={1.5} aria-hidden="true" />
               <span>{label}</span>
             </NavLink>
