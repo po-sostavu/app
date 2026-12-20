@@ -331,6 +331,8 @@ paths:
         Ответ доступен только в той же сессии 24 часа с начала обработки. Чтение не расходует проверки.
         Для чужого и отсутствующего ключа ответ одинаков. При unknown_outcome нет подтверждения успеха,
         запрещено автоматически запускать повторную проверку.
+        При dependency_unavailable повторите чтение с тем же ключом. Код processing_failed означает
+        сохранённую ошибку без списания. Новую проверку можно начать явно, с новым ключом.
       security:
         - GuestSession: []
       parameters:
@@ -456,7 +458,7 @@ components:
         404 not_found или result_not_found, 405 method_not_allowed, 408 или 504 request_timeout,
         409 key_conflict, operation_busy, in_progress, unknown_outcome, common_unavailable, limit_exhausted или balance_remaining,
         413 payload_too_large, 422 invalid_photo или unreadable_label, 429 capacity_full, 431 headers_too_large,
-        500 internal_error, 502 analysis_invalid, 503 provider_unavailable, dependency_unavailable или service_unavailable.
+        500 internal_error, 502 analysis_invalid, 503 provider_unavailable, processing_failed, dependency_unavailable или service_unavailable.
         Транспорт может закрыть соединение без JSON-ответа при нарушении протокола.
       headers:
         X-Request-ID:
@@ -676,6 +678,7 @@ components:
                 - capacity_full
                 - analysis_invalid
                 - provider_unavailable
+                - processing_failed
                 - key_conflict
                 - not_found
                 - method_not_allowed

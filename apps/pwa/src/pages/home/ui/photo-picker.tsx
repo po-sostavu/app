@@ -167,7 +167,7 @@ export function PhotoPicker({ photo, onChange, disabled = false, onPreparing }: 
         <Text c="dimmed" size="sm">
           {photo
             ? 'Если текст размыт или обрезан, замените снимок.'
-            : 'Вместите весь список ингредиентов в кадр. Держите камеру ровно и избегайте бликов.'}
+            : 'Держите камеру ровно. Снимите весь список без бликов.'}
         </Text>
       </Stack>
       {pending && (

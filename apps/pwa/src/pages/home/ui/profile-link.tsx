@@ -21,12 +21,12 @@ export function ProfileLink() {
                 ? 'Ваши предпочтения'
                 : 'Заполните профиль'}
         </Text>
-        <Text size="sm" c="dimmed" lineClamp={2} mt={3}>
+        <Text size="sm" c="dimmed" lineClamp={profile ? 2 : undefined} mt={3}>
           {profile
             ? profile.preferences
             : isError
-              ? 'Не удалось прочитать данные браузера. Откройте профиль и повторите попытку.'
-              : 'Расскажите, какой шампунь вы ищете, и выберите ценовые категории.'}
+              ? 'Не удалось прочитать данные. Попробуйте ещё раз.'
+              : 'Укажите пожелания и бюджет.'}
         </Text>
         {profile && (
           <Text size="sm" mt={4} fw={700}>

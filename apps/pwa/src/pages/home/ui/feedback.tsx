@@ -2,9 +2,8 @@ import { useEffect, useRef } from 'react';
 
 import { Alert, Button, Group, Loader, Stack, Text } from '@mantine/core';
 
-import { useCheck } from '@/features/check';
+import { explanation, newAttempt, useCheck } from '@/features/check';
 
-import { explanation, newAttempt } from '../model/errors';
 import styles from './home-page.module.css';
 
 export function Feedback({ online }: { online: boolean }) {
@@ -33,7 +32,13 @@ export function Feedback({ online }: { online: boolean }) {
     code &&
     canReassess &&
     recalculating &&
-    ['analysis_invalid', 'capacity_full', 'provider_unavailable', 'changed'].includes(code);
+    [
+      'analysis_invalid',
+      'capacity_full',
+      'provider_unavailable',
+      'processing_failed',
+      'changed',
+    ].includes(code);
   return (
     <div ref={region} className={styles.feedback}>
       {busy ? (

@@ -21,13 +21,13 @@ Workflow `CI` запускается при открытии, обновлени
 | Docker (migrate)     | Сборка отдельного инструмента миграций, target `migrate`                                                 |
 | Docker (postgres)    | Сборка PostgreSQL с исправлениями zlib и gosu, target `runtime`                                          |
 | CI status            | Итог результатов всех заданий                                                                            |
-| Delivery integration | Проверка артефактов, валидации выпуска, миграций, двух цветов и отката на изолированном стенде           |
+| Delivery integration | Проверка артефактов, бизнес-правил на PostgreSQL, миграций, двух цветов и отката                          |
 
 `npm run check` включает Prettier, ESLint, Steiger, проверку типов TypeScript и существующие тесты Vitest. Go-тесты запускаются с race detector. Отдельный повтор обычного `go test` не нужен. Форматирование в CI только проверяется, файлы автоматически не исправляются.
 
 Сборочный контекст PWA — корень репозитория, Dockerfile — `apps/pwa/Dockerfile`. API и миграции собираются из `apps/api`, цели — `api` и `migrate`. PostgreSQL собирается из `infra/postgres`, цель — `runtime`. Четыре сборки сохраняются через Actions Artifacts. Задание Delivery integration загружает эти же образы и запускает временный стенд с PostgreSQL и Traefik. CI не публикует образы в GHCR и не подключается к VPS. Содержимое базовых образов требует отдельного аудита.
 
-Существующие тесты каркасов не проверяют ещё не реализованные продуктовые сценарии. Внешние OCR/ИИ API не вызываются. PostgreSQL интеграционного стенда содержит только тестовые данные. Проверки бизнес-инвариантов добавляются вместе с соответствующими методами API.
+После проверки образов `Delivery integration` поднимает отдельную PostgreSQL с одноразовыми паролями и случайным портом на loopback. Скрипт применяет миграции из образа, запускает тесты API с правами приложения и удаляет временные контейнеры, сеть и том даже при ошибке. Проверяются карточки каталога, сессии, квоты, повторные команды, сохранение и переиспользование разбора при конкуренции нескольких клиентов БД. Пакеты используют общую тестовую квоту и выполняются по очереди. Внутри тестов конкурирующие операции стартуют вместе. Внешние OCR и ИИ заменены тестовыми ответами.
 
 ## Версии и безопасность
 
@@ -67,7 +67,10 @@ docker build -f apps/pwa/Dockerfile -t posostavu-pwa:ci .
 docker build --target api -t posostavu-api:ci apps/api
 docker build --target migrate -t posostavu-migrate:ci apps/api
 docker build --target runtime -t posostavu-postgres:ci infra/postgres
+task api:test:integration
 ```
+
+Для `test:integration` нужны Bash, OpenSSL, Docker Compose с поддержкой `!reset` и `!override`, локальные образы PostgreSQL и мигратора. Чтобы проверить образы с другими тегами, задайте `TEST_POSTGRES_IMAGE` и `TEST_MIGRATE_IMAGE`. Скрипт не загружает и не пересобирает образы.
 
 ## Слияние и дальнейшее подключение
 

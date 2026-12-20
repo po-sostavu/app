@@ -15,7 +15,7 @@ const (
 	ErrLabel       Problem = "unreadable_label"
 	ErrAnalysis    Problem = "analysis_invalid"
 	ErrProvider    Problem = "provider_unavailable"
-	ErrDependency  Problem = "dependency_unavailable"
+	ErrProcessing  Problem = "processing_failed"
 	ErrUnsupported Problem = "common_unavailable"
 )
 
@@ -280,6 +280,6 @@ func failureOf(err error) (Problem, tracking.Outcome) {
 	case errors.Is(err, ErrCommonMissing), errors.Is(err, ErrInvalidCache):
 		return ErrUnsupported, tracking.InvalidInput
 	default:
-		return ErrDependency, tracking.DatabaseUnavailable
+		return ErrProcessing, tracking.DatabaseUnavailable
 	}
 }

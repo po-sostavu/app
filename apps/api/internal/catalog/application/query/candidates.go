@@ -23,13 +23,24 @@ type Selection struct {
 	allowed  map[int]eligible
 }
 
-var noFragrance = regexp.MustCompile(`(?i)(^|[^\pL])(?:без\s+(?:отдуш(?:ек|ки)|ароматизатор(?:ов|а)|парфюмерной\s+композиции|parfum|fragrance)|fragrance[ -]free)(?:$|[^\pL])`)
+// An explicit list may name both SLS and SLES without excluding every sulfate.
+const without = `без\s+(?:(?:sls|sles|сульфатов|отдушек|отдушки)(?:\s*[,/+]\s*|\s+и\s+))*`
 
 var (
-	noSLES     = regexp.MustCompile(`(?i)(?:^|[^\pL])без\s+(?:sles|sodium laureth sul(?:f|ph)ate|лауретсульфата натрия)(?:$|[^\pL])`)
-	noSLS      = regexp.MustCompile(`(?i)(?:^|[^\pL])без\s+(?:sls|sodium lauryl sul(?:f|ph)ate|лаурилсульфата натрия)(?:$|[^\pL])`)
-	noSulfates = regexp.MustCompile(`(?i)(?:^|[^\pL])(?:без\s+сульфатов|бессульфатн\pL*|sul(?:f|ph)ate[ -]free|без\s+(?:sls\s*(?:[+,/]|и)\s*sles|sles\s*(?:[+,/]|и)\s*sls))(?:$|[^\pL])`)
+	noFragrance = regexp.MustCompile(`(?i)(?:^|[^\pL])(?:` + without + `(?:отдуш(?:ек|ки)|ароматизатор(?:ов|а)|парфюмерной\s+композиции|parfum|fragrance)|fragrance[ -]free)(?:$|[^\pL])`)
+	noSLES      = regexp.MustCompile(`(?i)(?:^|[^\pL])` + without + `(?:sles|sodium laureth sul(?:f|ph)ate|лауретсульфата натрия)(?:$|[^\pL])`)
+	noSLS       = regexp.MustCompile(`(?i)(?:^|[^\pL])` + without + `(?:sls|sodium lauryl sul(?:f|ph)ate|лаурилсульфата натрия)(?:$|[^\pL])`)
+	noSulfates  = regexp.MustCompile(`(?i)(?:^|[^\pL])(?:` + without + `сульфатов|бессульфатн\pL*|sul(?:f|ph)ate[ -]free)(?:$|[^\pL])`)
 )
+
+func sulfateDetergent(key string) bool {
+	switch key {
+	case "sls", "sles", "sodiumcocosulfate", "sodiumcoco-sulfate", "sodiumcocethsulfate",
+		"ammoniumlaurylsulfate", "ammoniumlaurethsulfate":
+		return true
+	}
+	return false
+}
 
 // Conflict returns a concrete counterexample, never a promise of tolerability.
 func Conflict(names []string, preferences string) string {
@@ -38,8 +49,7 @@ func Conflict(names []string, preferences string) string {
 	sles, sls := noSLES.MatchString(preferences), noSLS.MatchString(preferences)
 	for _, name := range names {
 		k := labelKey(name)
-		if fragrance && k == "fragrance" || (sles || group) && k == "sles" || (sls || group) && k == "sls" ||
-			group && (k == "sodiumcocosulfate" || k == "ammoniumlaurylsulfate" || k == "ammoniumlaurethsulfate") {
+		if fragrance && k == "fragrance" || sles && k == "sles" || sls && k == "sls" || group && sulfateDetergent(k) {
 			return name
 		}
 	}
@@ -113,14 +123,15 @@ func labelKey(raw string) string {
 		}
 		return r
 	}, raw)
+	raw = strings.ReplaceAll(raw, "sulphate", "sulfate")
 	switch raw {
 	case "water", "aqua", "вода", "aquawater", "wateraqua", "aqua/water", "water/aqua":
 		return "water"
 	case "parfum", "fragrance", "parfumfragrance", "perfume", "парфюмернаяотдушка", "fragranceparfum", "parfum/fragrance", "fragrance/parfum", "отдушка", "парфюмернаякомпозиция":
 		return "fragrance"
-	case "sodiumlaurethsulfate", "sodiumlaurethsulphate", "лауретсульфатнатрия", "лауретсульфатнатрияsles", "sodiumlaurethsulfatesles", "slessodiumlaurethsulfate":
+	case "sodiumlaurethsulfate", "лауретсульфатнатрия", "лауретсульфатнатрияsles", "sodiumlaurethsulfatesles", "slessodiumlaurethsulfate":
 		return "sles"
-	case "sodiumlaurylsulfate", "sodiumlaurylsulphate", "лаурилсульфатнатрия", "sodiumlaurylsulfatesls", "slssodiumlaurylsulfate":
+	case "sodiumlaurylsulfate", "лаурилсульфатнатрия", "лаурилсульфатнатрияsls", "sodiumlaurylsulfatesls", "slssodiumlaurylsulfate":
 		return "sls"
 	default:
 		return raw

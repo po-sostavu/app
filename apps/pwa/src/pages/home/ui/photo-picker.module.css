@@ -69,7 +69,15 @@
   margin-inline-end: 7px;
 }
 @media (max-width: 24.2em) {
+  .art {
+    height: clamp(78px, 100svh - 36.5rem, 176px);
+  }
   .actions {
     grid-template-columns: 1fr;
+  }
+}
+@media (max-height: 41em) {
+  .art {
+    display: none;
   }
 }

@@ -162,6 +162,8 @@ func problem(c *fiber.Ctx, err error) error {
 		status, message = 422, "Не удалось прочитать весь состав. Переснимите этикетку при хорошем освещении"
 	case command.ErrAnalysis:
 		status, message = 502, "Не удалось подтвердить разбор состава"
+	case command.ErrProcessing:
+		status, message = 503, "Обработка остановлена. Проверку не списали"
 	case command.ErrProvider:
 		status, message = 503, "Сервис анализа временно недоступен"
 	case command.ErrUnsupported:

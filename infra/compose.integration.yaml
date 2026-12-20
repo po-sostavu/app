@@ -1,0 +1,24 @@
+# Used only by the disposable API integration test project.
+services:
+  postgres:
+    extends:
+      file: compose.yaml
+      service: postgres
+    image: ${TEST_POSTGRES_IMAGE:-posostavu-postgres:ci}
+    build: !reset null
+    pull_policy: never
+    ports: !override
+      - '127.0.0.1::5432'
+
+  migrate:
+    extends:
+      file: compose.yaml
+      service: migrate
+    image: ${TEST_MIGRATE_IMAGE:-posostavu-migrate:ci}
+    build: !reset null
+    pull_policy: never
+    # Test the migrations packaged in the image.
+    volumes: !reset []
+
+volumes:
+  postgres_data:

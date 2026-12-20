@@ -26,6 +26,7 @@ const problems = [
   'unreadable_label',
   'capacity_full',
   'analysis_invalid',
+  'processing_failed',
   'provider_unavailable',
   'payload_too_large',
   'dependency_unavailable',

@@ -4,4 +4,4 @@ export { useCheck } from './model/context';
 export { sameOffer } from './model/pack';
 export type { LabelPhoto } from './model/use-operation';
 export type { Balance, Offer, Result, Alternative } from './model/contract';
-export type { Problem } from './api/client';
+export { explanation, newAttempt } from './model/errors';
