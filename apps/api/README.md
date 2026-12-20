@@ -32,7 +32,7 @@
 
 ## Стек
 
-- Backend: Go 1.27.3, Fiber v2
+- Backend: Go 1.27.5, Fiber v2
 - Database: PostgreSQL, sqlx, pgx
 - Migrations: golang-migrate
 - Configuration: go-envconfig, godotenv для явно выбранного локального файла
@@ -143,7 +143,7 @@
 
 ### Требования
 
-- Go 1.27.3 в PATH
+- Go 1.27.5 в PATH
 - Docker с Compose v2 для локальной PostgreSQL
 - Task (Go Task) 3.54.0 для команд запуска и проверок в Ubuntu
 
