@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
 
-import { Alert, Button, Group, Loader, Stack, Text, Title } from '@mantine/core';
-import { IconCamera, IconCrop, IconPhoto, IconTrash } from '@tabler/icons-react';
+import { ActionIcon, Alert, Button, Group, Loader, Menu, Stack, Text, Title } from '@mantine/core';
+import { IconCamera, IconChevronDown, IconCrop, IconPhoto, IconTrash } from '@tabler/icons-react';
 
 import type { LabelPhoto } from '@/features/check';
 
@@ -19,16 +19,23 @@ import { PhotoViewer } from './photo-viewer';
 type Props = {
   photo: LabelPhoto | null;
   onChange: (value: LabelPhoto | null) => void;
-  disabled?: boolean;
   onPreparing?: (busy: boolean) => void;
 };
 
-function CropButton({ photo, onChange, disabled }: Props & { photo: LabelPhoto }) {
+function CropButton({
+  photo,
+  onChange,
+  disabled,
+}: {
+  photo: LabelPhoto;
+  onChange: Props['onChange'];
+  disabled: boolean;
+}) {
   const [open, setOpen] = useState(false);
   return (
     <>
       <Button
-        variant="light"
+        variant="subtle"
         leftSection={<IconCrop size={18} aria-hidden="true" />}
         aria-haspopup="dialog"
         disabled={disabled}
@@ -43,14 +50,13 @@ function CropButton({ photo, onChange, disabled }: Props & { photo: LabelPhoto }
   );
 }
 
-export function PhotoPicker({ photo, onChange, disabled = false, onPreparing }: Props) {
+export function PhotoPicker({ photo, onChange, onPreparing }: Props) {
   const file = useRef<HTMLInputElement>(null);
   const capture = useRef<HTMLInputElement>(null);
   const version = useRef(0);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const [camera, setCamera] = useState(false);
-  const busy = pending || disabled;
   useEffect(
     () => () => {
       version.current++;
@@ -83,7 +89,7 @@ export function PhotoPicker({ photo, onChange, disabled = false, onPreparing }: 
   function picked(event: ChangeEvent<HTMLInputElement>) {
     const next = event.target.files?.[0];
     event.target.value = '';
-    if (next && !busy) void choose(preparePhoto(next));
+    if (next && !pending) void choose(preparePhoto(next));
   }
   function openCamera() {
     if (window.matchMedia('(pointer: coarse)').matches || !navigator.mediaDevices?.getUserMedia)
@@ -92,12 +98,12 @@ export function PhotoPicker({ photo, onChange, disabled = false, onPreparing }: 
   }
   return (
     <Stack
-      gap="md"
+      gap={photo ? 'sm' : 'md'}
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => {
         e.preventDefault();
         const next = e.dataTransfer.files[0];
-        if (next && !busy) void choose(preparePhoto(next));
+        if (next && !pending) void choose(preparePhoto(next));
       }}
     >
       <input
@@ -106,7 +112,7 @@ export function PhotoPicker({ photo, onChange, disabled = false, onPreparing }: 
         type="file"
         accept={acceptedTypes.join(',')}
         onChange={picked}
-        disabled={busy}
+        disabled={pending}
       />
       <input
         hidden
@@ -115,30 +121,103 @@ export function PhotoPicker({ photo, onChange, disabled = false, onPreparing }: 
         accept="image/*"
         capture="environment"
         onChange={picked}
-        disabled={busy}
+        disabled={pending}
       />
       {camera && (
         <Camera onClose={() => setCamera(false)} onPhoto={(value) => void choose(value)} />
       )}
       {photo ? (
-        <PhotoViewer frame={photo.upload} />
+        <>
+          <Title order={1} className={styles.title}>
+            Весь состав видно?
+          </Title>
+          <PhotoViewer frame={photo.upload} />
+          <div className={styles.actions}>
+            <CropButton
+              photo={photo}
+              onChange={(next) => {
+                setError('');
+                onChange(next);
+              }}
+              disabled={pending}
+            />
+            <Menu position="bottom" radius="md" shadow="sm" returnFocus>
+              <Menu.Target>
+                <Button
+                  variant="subtle"
+                  disabled={pending}
+                  rightSection={<IconChevronDown size={16} aria-hidden="true" />}
+                >
+                  Заменить
+                </Button>
+              </Menu.Target>
+              <Menu.Dropdown>
+                <Menu.Item
+                  mih={46}
+                  leftSection={<IconCamera size={19} aria-hidden="true" />}
+                  onClick={openCamera}
+                >
+                  Переснять
+                </Menu.Item>
+                <Menu.Item
+                  mih={46}
+                  leftSection={<IconPhoto size={19} aria-hidden="true" />}
+                  onClick={() => file.current?.click()}
+                >
+                  Выбрать файл
+                </Menu.Item>
+              </Menu.Dropdown>
+            </Menu>
+            <ActionIcon
+              size={44}
+              variant="subtle"
+              color="red"
+              aria-label="Удалить"
+              title="Удалить фото"
+              disabled={pending}
+              onClick={() => {
+                setError('');
+                onChange(null);
+              }}
+            >
+              <IconTrash size={20} aria-hidden="true" />
+            </ActionIcon>
+          </div>
+        </>
       ) : (
-        <div className={styles.art}>
-          <LabelGuide />
-        </div>
+        <>
+          <div className={styles.art}>
+            <LabelGuide />
+          </div>
+          <Stack gap="xs" align="center">
+            <Title order={1} className={styles.title}>
+              Проверка шампуня
+            </Title>
+            <Text c="dimmed" ta="center" className={styles.subtitle}>
+              Сфотографируйте весь список ингредиентов без бликов
+            </Text>
+          </Stack>
+          <Stack gap="sm">
+            <Button
+              leftSection={<IconCamera size={21} aria-hidden="true" />}
+              onClick={openCamera}
+              disabled={pending}
+            >
+              Сделать фото
+            </Button>
+            <Button
+              variant="default"
+              leftSection={<IconPhoto size={21} aria-hidden="true" />}
+              onClick={() => file.current?.click()}
+              disabled={pending}
+            >
+              Выбрать файл
+            </Button>
+          </Stack>
+        </>
       )}
-      <Stack gap={4}>
-        <Title order={2} className={styles.subtitle}>
-          {photo ? 'Весь состав видно?' : 'Сфотографируйте состав'}
-        </Title>
-        <Text c="dimmed" size="sm">
-          {photo
-            ? 'Если текст размыт или обрезан, замените снимок.'
-            : 'Держите камеру ровно. Снимите весь список без бликов.'}
-        </Text>
-      </Stack>
       {pending && (
-        <Group role="status">
+        <Group role="status" justify="center" gap="sm">
           <Loader size="sm" />
           Готовим фото…
         </Group>
@@ -147,55 +226,6 @@ export function PhotoPicker({ photo, onChange, disabled = false, onPreparing }: 
         <Alert color="orange" role="alert">
           {error}
         </Alert>
-      )}
-      <div className={styles.actions}>
-        <Button
-          variant={photo ? 'default' : 'filled'}
-          radius="md"
-          leftSection={<IconCamera size={20} />}
-          onClick={openCamera}
-          disabled={busy}
-        >
-          {photo ? 'Переснять' : 'Сделать фото'}
-        </Button>
-        <Button
-          variant="default"
-          radius="md"
-          leftSection={<IconPhoto size={20} />}
-          onClick={() => file.current?.click()}
-          disabled={busy}
-        >
-          {photo ? 'Заменить' : 'Выбрать файл'}
-        </Button>
-      </div>
-      {photo ? (
-        <Group justify="space-between" gap="xs">
-          <CropButton
-            photo={photo}
-            onChange={(next) => {
-              setError('');
-              onChange(next);
-            }}
-            disabled={busy}
-          />
-          <Button
-            color="red"
-            variant="subtle"
-            size="sm"
-            disabled={busy}
-            leftSection={<IconTrash size={18} />}
-            onClick={() => {
-              setError('');
-              onChange(null);
-            }}
-          >
-            Удалить
-          </Button>
-        </Group>
-      ) : (
-        <Text size="sm" c="dimmed" ta="center">
-          JPEG, PNG или WebP до 12 МБ
-        </Text>
       )}
     </Stack>
   );
