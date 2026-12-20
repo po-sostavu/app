@@ -121,6 +121,11 @@ func handleError(c *fiber.Ctx, err error) error {
 			}
 		}
 	}
+	return RespondError(c, status, code, message)
+}
+
+// RespondError only accepts public codes and messages chosen by the transport.
+func RespondError(c *fiber.Ctx, status int, code, message string) error {
 	id := requestID(c)
 	c.Locals(errorCodeKey{}, code)
 	c.Set(fiber.HeaderXRequestID, id)

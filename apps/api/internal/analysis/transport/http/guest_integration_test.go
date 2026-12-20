@@ -1,0 +1,106 @@
+//go:build integration
+
+package analysishttp
+
+import (
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"testing"
+
+	"github.com/po-sostavu/app/apps/api/internal/analysis/application/command"
+	ledgerdb "github.com/po-sostavu/app/apps/api/internal/analysis/infrastructure/postgres"
+	"github.com/po-sostavu/app/apps/api/internal/platform/config"
+	"github.com/po-sostavu/app/apps/api/internal/platform/httpserver"
+	"github.com/po-sostavu/app/apps/api/internal/platform/postgres"
+)
+
+func TestSessionBoundary(t *testing.T) {
+	if os.Getenv("POSOSTAVU_TEST_DB") != "1" {
+		t.Fatal("requires isolated database")
+	}
+	cfg, err := config.Load(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := postgres.Open(t.Context(), cfg.Database)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	app := httpserver.New(t.Context(), cfg.HTTP, db, cfg.Database.QueryTimeout, slog.New(slog.NewJSONHandler(io.Discard, nil)))
+	RegisterGuest(app, command.Ledger{Store: ledgerdb.Ledger{DB: db, Timeout: cfg.Database.QueryTimeout}})
+	const origin = "https://guest.example"
+	var cookie *http.Cookie
+	call := func(method, path, from, key string, status int) balanceResponse {
+		t.Helper()
+		req := httptest.NewRequest(method, "/v1/"+path, nil)
+		req.Host = "guest.example"
+		if from != "" {
+			req.Header.Set("Origin", from)
+			req.Header.Set("X-PoSostavu", "1")
+		}
+		if key != "" {
+			req.Header.Set("Idempotency-Key", key)
+		}
+		if cookie != nil {
+			req.AddCookie(cookie)
+		}
+		res, err := app.Test(req, 5000)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = res.Body.Close() }()
+		if res.StatusCode != status || res.Header.Get("Cache-Control") != "no-store" || res.Header.Get("X-Request-ID") == "" {
+			t.Fatalf("%s: got %d instead of %d", path, res.StatusCode, status)
+		}
+		var b balanceResponse
+		if status != 200 {
+			return b
+		}
+		if err = json.NewDecoder(res.Body).Decode(&b); err != nil {
+			t.Fatal(err)
+		}
+		if cookies := res.Cookies(); len(cookies) > 0 {
+			if cookie != nil {
+				t.Fatal("unexpected session change")
+			}
+			cookie = cookies[0]
+			if cookie.Name != cookieName || !cookie.HttpOnly || !cookie.Secure || cookie.Domain != "" || cookie.Path != "/" || cookie.SameSite != http.SameSiteStrictMode || cookie.MaxAge != 15552000 {
+				t.Fatal("cookie attributes")
+			}
+		}
+		return b
+	}
+	call("GET", "limits", "", "", 401)
+	call("POST", "session", "", "", 403)
+	call("POST", "session", "https://guest.example.invalid", "", 403)
+	call("POST", "session", "http://guest.example", "", 403)
+	b := call("POST", "session", origin, "", 200)
+	if cookie == nil || b.Free != 10 || b.Demo != 0 {
+		t.Fatal("session creation")
+	}
+	s, err := command.ParseSession(cookie.Value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := s.Owner()
+	defer func() { _, _ = db.Exec("DELETE FROM analysis_guest WHERE guest_hash=$1", id[:]) }()
+	call("POST", "session", origin, "", 200)
+	call("POST", "demo-packs", origin, "invalid", 400)
+	const key = "b4d1f616-93bd-4485-b578-e3d9945eef91"
+	call("POST", "demo-packs", origin, key, 409)
+	if _, err = db.Exec("UPDATE analysis_guest SET free_remaining=0 WHERE guest_hash=$1", id[:]); err != nil {
+		t.Fatal(err)
+	}
+	call("POST", "demo-packs", origin, key, 409)
+	const second = "e083b84f-77f7-423a-b725-c5c8acde5736"
+	call("POST", "demo-packs", "https://other.example", second, 403)
+	call("POST", "demo-packs", origin, second, 200)
+	if got := call("GET", "limits", "", "", 200); got.Free != 0 || got.Demo != 20 {
+		t.Fatal("pack missing")
+	}
+}
