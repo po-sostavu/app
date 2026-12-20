@@ -13,6 +13,9 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 
 FROM postgres:18.6-alpine3.24@sha256:123b17998ccaf47e53b502e8c6a1e79afd8f579c6f3eec83c563da026f957395 AS runtime
 
-RUN apk add --no-cache 'zlib>=1.4-r0'
+RUN apk add --no-cache 'zlib>=1.4-r0' \
+        'busybox>=1.37.0-r35' 'busybox-binsh>=1.37.0-r35' 'ssl_client>=1.37.0-r35' \
+        'libcrypto3>=3.5.10-r0' 'libssl3>=3.5.10-r0' \
+        'krb5-libs>=1.22.5-r0' 'libxml2>=2.13.9-r5' 'libxslt>=1.1.43-r4'
 COPY --from=gosu-build /out/gosu /usr/local/bin/gosu
 RUN gosu nobody true

@@ -24,6 +24,8 @@ RUN npm run build
 FROM caddy:2.11.9-alpine@sha256:0bbb055bda6793c999bde78b1b5ce3e89f829fb031af2cf50056ea1246559fee AS runtime
 COPY --from=caddy-build /out/caddy /usr/bin/caddy
 RUN apk add --no-cache 'zlib>=1.4-r0' \
+        'busybox>=1.37.0-r35' 'busybox-binsh>=1.37.0-r35' 'ssl_client>=1.37.0-r35' \
+        'libcrypto3>=3.5.10-r0' 'libssl3>=3.5.10-r0' \
     && addgroup -S -g 10001 pwa \
     && adduser -S -u 10001 -G pwa pwa \
     && chown -R pwa:pwa /data /config
