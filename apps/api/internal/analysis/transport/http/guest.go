@@ -22,7 +22,7 @@ type balanceResponse struct {
 }
 
 func balance(b domain.Balance) balanceResponse {
-	return balanceResponse{Free: b.Free, Demo: b.Demo, ResetAt: b.NextReset()}
+	return balanceResponse{Free: b.Free, Demo: b.Paid, ResetAt: b.NextReset()}
 }
 
 func session(c *fiber.Ctx) (command.Session, error) {

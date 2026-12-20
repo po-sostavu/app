@@ -6,10 +6,7 @@ import (
 	_ "time/tzdata"
 )
 
-const (
-	MonthlyChecks = 10
-	DemoChecks    = 20
-)
+const MonthlyChecks = 10
 
 var (
 	ErrEmpty     = errors.New("allowance exhausted")
@@ -28,7 +25,7 @@ var moscow = func() *time.Location {
 type Balance struct {
 	Month time.Time
 	Free  int
-	Demo  int
+	Paid  int
 }
 
 func (b Balance) At(now time.Time) Balance {
@@ -45,21 +42,13 @@ func (b Balance) NextReset() time.Time {
 	return time.Date(b.Month.Year(), b.Month.Month()+1, 1, 0, 0, 0, 0, moscow)
 }
 
-func (b Balance) Empty() bool { return b.Free == 0 && b.Demo == 0 }
-
-func (b Balance) Activate() (Balance, error) {
-	if !b.Empty() {
-		return b, ErrRemaining
-	}
-	b.Demo = DemoChecks
-	return b, nil
-}
+func (b Balance) Empty() bool { return b.Free == 0 && b.Paid == 0 }
 
 type Debit string
 
 const (
-	Free Debit = "free"
-	Demo Debit = "demo"
+	Free      Debit = "free"
+	PackDebit Debit = "demo" // Existing storage code for a simulated pack.
 )
 
 func (b Balance) Spend() (Balance, Debit, error) {
@@ -67,9 +56,9 @@ func (b Balance) Spend() (Balance, Debit, error) {
 		b.Free--
 		return b, Free, nil
 	}
-	if b.Demo > 0 {
-		b.Demo--
-		return b, Demo, nil
+	if b.Paid > 0 {
+		b.Paid--
+		return b, PackDebit, nil
 	}
 	return b, "", ErrEmpty
 }
