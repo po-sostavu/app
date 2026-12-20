@@ -76,7 +76,7 @@ export default defineConfig(({ mode, command }) => {
           globPatterns: ['**/*.{js,css,html,woff2}'],
           cleanupOutdatedCaches: true,
           navigateFallback: 'index.html',
-          navigateFallbackAllowlist: [/^\/(?:profile\/?)?(?:\?.*)?$/],
+          navigateFallbackAllowlist: [/^\/(?:(?:profile|limits)\/?)?(?:\?.*)?$/],
           navigateFallbackDenylist: [/^\/api(?:\/|\?|$)/],
           runtimeCaching: [],
         },

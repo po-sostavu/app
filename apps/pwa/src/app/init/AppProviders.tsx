@@ -18,7 +18,7 @@ export function AppProviders({ children }: { children: ReactNode }) {
     <MantineProvider
       theme={theme}
       cssVariablesResolver={cssVariablesResolver}
-      forceColorScheme="light"
+      defaultColorScheme="auto"
     >
       <ErrorBoundary>
         <QueryClientProvider client={queryClient}>

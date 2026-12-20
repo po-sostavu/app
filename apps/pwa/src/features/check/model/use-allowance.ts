@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 
+import { useNetwork } from '@mantine/hooks';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { QueryClient } from '@tanstack/react-query';
 
@@ -53,10 +54,12 @@ export function refreshBalance(client: QueryClient) {
 
 export function useAllowance(onSessionLost: () => void) {
   const client = useQueryClient();
+  const { online } = useNetwork();
   const pending = useRef<Activation | null>(null);
   const active = useRef<AbortController | null>(null);
   const query = useQuery({
     queryKey: balanceKey,
+    enabled: online,
     queryFn: ({ signal }) =>
       ensureGuest(signal, () => {
         pending.current = null;
@@ -66,7 +69,7 @@ export function useAllowance(onSessionLost: () => void) {
     networkMode: 'always',
     retry: false,
     refetchOnWindowFocus: 'always',
-    refetchOnReconnect: 'always',
+    refetchOnReconnect: false,
     refetchInterval: ({ state }) => {
       if (!state.data || state.error) return false;
       const ms = Date.parse(state.data.reset_at) - Date.now();
@@ -112,6 +115,16 @@ export function useAllowance(onSessionLost: () => void) {
   });
   const balance = query.isError ? undefined : query.data;
   const exhausted = balance && empty(balance);
+  const resetPack = pack.reset;
+  useEffect(() => {
+    // A follow-up GET can confirm activation after the POST response was lost.
+    if (!balance || pack.isPending || empty(balance)) return;
+    if (pack.isError) resetPack();
+    if (!(pending.current || read())) return;
+    pending.current = null;
+    save(null);
+    notify();
+  }, [balance, pack.isPending, pack.isError, resetPack]);
   function claim() {
     if (!exhausted || pack.isPending || active.current) return;
     let value = pending.current ?? read();

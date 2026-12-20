@@ -1,11 +1,25 @@
-import { Button, Paper, createTheme, rem } from '@mantine/core';
+import {
+  Button,
+  CloseButton,
+  Paper,
+  createTheme,
+  defaultVariantColorsResolver,
+  rem,
+} from '@mantine/core';
 import type { CSSVariablesResolver } from '@mantine/core';
 
 export const theme = createTheme({
   fontFamily: 'Manrope Variable, sans-serif',
   primaryColor: 'eco',
-  primaryShade: 6,
-  defaultRadius: 'sm',
+  primaryShade: { light: 6, dark: 3 },
+  variantColorResolver(input) {
+    const colors = defaultVariantColorsResolver(input);
+    return input.variant === 'filled' && input.color === 'eco'
+      ? { ...colors, color: 'var(--app-button-text)' }
+      : colors;
+  },
+  respectReducedMotion: true,
+  defaultRadius: 'md',
   black: '#202C26',
   colors: {
     eco: [
@@ -21,11 +35,11 @@ export const theme = createTheme({
       '#202C26',
     ],
   },
-  fontSizes: { xs: rem(12), sm: rem(14), md: rem(15), lg: rem(18), xl: rem(20) },
-  lineHeights: { md: '1.666667' },
+  fontSizes: { xs: rem(12), sm: rem(14), md: rem(16), lg: rem(18), xl: rem(20) },
+  lineHeights: { md: '1.55' },
   headings: {
     fontFamily: 'Manrope Variable, sans-serif',
-    fontWeight: '600',
+    fontWeight: '700',
     sizes: {
       h1: { fontSize: rem(40), lineHeight: '1.2' },
       h2: { fontSize: rem(30), lineHeight: '1.266667' },
@@ -36,7 +50,8 @@ export const theme = createTheme({
   radius: { xs: rem(4), sm: rem(8), md: rem(12), lg: rem(16), xl: rem(24) },
   other: { highlight: '#F0B66F', secondaryText: '#4D5D52' },
   components: {
-    Button: Button.extend({ defaultProps: { size: 'md', radius: 'sm', mih: 48 } }),
+    Button: Button.extend({ defaultProps: { size: 'md', radius: 'md', mih: 48 } }),
+    CloseButton: CloseButton.extend({ defaultProps: { size: 44 } }),
     Paper: Paper.extend({ defaultProps: { radius: 'md', withBorder: true, shadow: 'none' } }),
   },
 });
@@ -48,7 +63,50 @@ export const cssVariablesResolver: CSSVariablesResolver = () => ({
     '--mantine-color-text': '#202C26',
     '--mantine-color-dimmed': '#4D5D52',
     '--mantine-color-default-border': '#CFDFD0',
-    '--mantine-color-default': '#F7F9F5',
+    '--mantine-color-default': '#ffffff',
+    '--mantine-color-default-hover': '#EFF5EF',
+    '--mantine-color-red-filled': '#b73739',
+    '--mantine-color-red-light-color': '#b42730',
+    '--mantine-color-orange-light-color': '#93470a',
+    '--app-button-text': '#fff',
+    '--app-surface': '#fff',
+    '--app-tint': '#E4EFE5',
+    '--app-accent': '#2d634d',
+    '--app-focus': '#157657',
+    '--app-warm': '#fff1de',
+    '--app-amber': '#904816',
+    '--app-cool': '#e5f1f8',
+    '--app-blue': '#2c6076',
   },
-  dark: {},
+  dark: {
+    '--mantine-color-body': '#101b17',
+    '--mantine-color-text': '#f0f6ef',
+    '--mantine-color-dimmed': '#b4c8be',
+    '--mantine-color-default-border': '#3b5046',
+    '--mantine-color-default': '#1b2b24',
+    '--mantine-color-default-hover': '#263b32',
+    '--mantine-color-default-color': '#edf5ee',
+    '--mantine-color-dark-8': '#101b17',
+    '--mantine-color-dark-7': '#192921',
+    '--mantine-color-dark-6': '#21342b',
+    '--mantine-color-dark-5': '#344b40',
+    '--mantine-color-eco-3': '#a1dbb9',
+    '--mantine-color-eco-filled': '#a1dbb9',
+    '--mantine-color-eco-filled-hover': '#b9ebca',
+    '--mantine-color-eco-light': '#263f33',
+    '--mantine-color-eco-light-hover': '#304e3e',
+    '--mantine-color-eco-light-color': '#bceed0',
+    '--mantine-color-eco-text': '#a1dbb9',
+    '--app-button-text': '#10251b',
+    '--mantine-color-red-light-color': '#ffa6a6',
+    '--mantine-color-red-filled': '#c73645',
+    '--app-surface': '#192921',
+    '--app-tint': '#263f33',
+    '--app-accent': '#a1dbb9',
+    '--app-focus': '#9de3c0',
+    '--app-warm': '#3b2e20',
+    '--app-amber': '#ffcc95',
+    '--app-cool': '#203740',
+    '--app-blue': '#b3dff7',
+  },
 });

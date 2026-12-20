@@ -11,6 +11,34 @@ body {
 }
 
 :focus-visible {
-  outline: 2px solid var(--mantine-color-eco-6);
+  outline: 3px solid var(--app-focus);
   outline-offset: 4px;
+}
+
+:where(h1, h2, h3, p) {
+  overflow-wrap: anywhere;
+}
+.mantine-Button-label {
+  white-space: normal;
+  line-height: 1.25;
+}
+.mantine-Button-root:not([data-size^='compact']) {
+  height: auto;
+  padding-block: 0.6em;
+}
+.mantine-Modal-title {
+  font-size: 1.125rem;
+  font-weight: 720;
+  line-height: 1.4;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

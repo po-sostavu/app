@@ -32,13 +32,16 @@ function InstallAction({ prompting }: { prompting: boolean }) {
         mih={44}
         px="sm"
         style={{ flexShrink: 0 }}
-        leftSection={<IconDownload size={18} aria-hidden="true" />}
+        miw={44}
         loading={prompting}
         disabled={prompting}
         aria-label="Установить ПоСоставу"
         onClick={install}
       >
-        Установить
+        <IconDownload size={20} aria-hidden="true" />
+        <Text component="span" size="sm" fw={650} ml={6} visibleFrom="xs">
+          Установить
+        </Text>
       </Button>
       <Modal
         opened={help !== 'closed'}
