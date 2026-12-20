@@ -23,6 +23,19 @@ func samplePhoto(t *testing.T, w, h int, blank bool) []byte {
 	}
 	return b.Bytes()
 }
+func TestShadowOnEmptyLabel(t *testing.T) {
+	img := image.NewGray(image.Rect(0, 0, 800, 400))
+	for y := range 400 {
+		for x := range 800 {
+			img.SetGray(x, y, color.Gray{Y: byte(x / 4)})
+		}
+	}
+	img.SetGray(404, 200, color.Gray{Y: 255})
+	if hasContrast(img) {
+		t.Fatal("smooth gradient or single speck triggered OCR")
+	}
+}
+
 func TestPhotoDecoding(t *testing.T) {
 	t.Parallel()
 	d := new(PhotoReader)

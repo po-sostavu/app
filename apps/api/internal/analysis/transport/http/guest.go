@@ -117,6 +117,16 @@ func problem(c *fiber.Ctx, err error) error {
 		status, message = 404, "Результат недоступен или срок хранения истёк"
 	case command.ErrUnknown:
 		message = "Исход проверки неизвестен. Автоматического повтора не будет"
+	case command.ErrCapacity:
+		status, message = 429, "Сервис загружен. Попробуйте позже"
+	case command.ErrLabel:
+		status, message = 422, "Не удалось прочитать весь состав. Переснимите этикетку при хорошем освещении"
+	case command.ErrAnalysis:
+		status, message = 502, "Не удалось подтвердить разбор состава"
+	case command.ErrProvider:
+		status, message = 503, "Сервис анализа временно недоступен"
+	case command.ErrUnsupported:
+		message = "Общий разбор недоступен. Пересчитать эту оценку не получится"
 	case command.ErrNoChecks:
 		message = "Проверки закончились. Можно активировать демопакет"
 	default:

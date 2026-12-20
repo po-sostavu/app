@@ -12,9 +12,10 @@ import (
 	"time"
 
 	"github.com/po-sostavu/app/apps/api/internal/analysis/application/command"
+	"github.com/po-sostavu/app/apps/api/internal/analysis/infrastructure/openai"
 	ledgerdb "github.com/po-sostavu/app/apps/api/internal/analysis/infrastructure/postgres"
 	analysishttp "github.com/po-sostavu/app/apps/api/internal/analysis/transport/http"
-
+	catalogdb "github.com/po-sostavu/app/apps/api/internal/catalog/infrastructure/postgres"
 	"github.com/po-sostavu/app/apps/api/internal/platform/config"
 	"github.com/po-sostavu/app/apps/api/internal/platform/httpserver"
 	"github.com/po-sostavu/app/apps/api/internal/platform/lifecycle"
@@ -72,6 +73,16 @@ func run() int {
 	ledger := command.Ledger{Store: store}
 	analysishttp.RegisterGuest(app, ledger)
 	commonStore := ledgerdb.Common{DB: db, Timeout: cfg.Database.QueryTimeout}
+	client := openai.New(cfg.AI)
+	shared := command.Shared{Store: commonStore, Model: client}
+	personal := command.Personal{Shared: shared, Catalog: catalogdb.Catalog{DB: db}, Model: client}
+	jobs := command.NewJobs(ledger, client, personal, ledgerdb.Capacity{DB: db, Timeout: cfg.Database.QueryTimeout})
+	analysishttp.RegisterChecks(app, jobs)
+	defer func() {
+		if err := jobs.Shutdown(6 * time.Second); err != nil {
+			logger.Warn("Analysis shutdown deadline exceeded", "code", "analysis_shutdown_timeout")
+		}
+	}()
 	stopCleanup := cleanExpired(signalCtx, store, commonStore, logger)
 	defer stopCleanup()
 	if err := lifecycle.Run(signalCtx, app, cfg.HTTP.Addr, cfg.HTTP.ShutdownTimeout, stopRequests, logger); err != nil {

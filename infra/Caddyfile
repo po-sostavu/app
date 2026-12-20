@@ -21,7 +21,14 @@
 	handle @api {
 		header >Cache-Control "no-store"
 		uri strip_prefix /api
-		reverse_proxy api:8081 {
+		reverse_proxy {$API_UPSTREAMS:api:8081} {
+			lb_policy round_robin
+			health_uri /readyz
+			health_status 200
+			health_interval 2s
+			health_timeout 2s
+			fail_duration 3s
+			max_fails 1
 			transport http {
 				dial_timeout 3s
 				response_header_timeout 15s
