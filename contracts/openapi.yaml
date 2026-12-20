@@ -1,7 +1,7 @@
 openapi: 3.1.1
 info:
   title: ПоСоставу API
-  version: 1.0.0
+  version: 1.1.0
   description: |
     Гостевой режим ПоСоставу. Продуктовые методы доступны в Go по /v1 и через шлюз по /api/v1.
     Изменяющие запросы выполняются из того же источника с X-PoSostavu. Защищённая cookie выдаётся сервером.
@@ -19,6 +19,8 @@ tags:
     description: Служебные проверки без доступа к пользовательским данным
   - name: Guest
     description: Остатки без регистрации и оплаты
+  - name: Analysis
+    description: Проверка шампуня и пересчёт оценки
 paths:
   /livez:
     get:
@@ -39,7 +41,7 @@ paths:
       description: |
         Проверяет PostgreSQL через PingContext с ограниченным временем ожидания.
         Ошибка или тайм-аут зависимости возвращают 503, процесс API продолжает работу.
-        Проверка не подтверждает наличие продуктовой схемы или готовность будущих OCR/ИИ-интеграций.
+        Проверка не подтверждает наличие продуктовой схемы или готовность внешнего сервиса анализа.
       responses:
         '200':
           $ref: '#/components/responses/Healthy'
@@ -142,6 +144,163 @@ paths:
           $ref: '#/components/responses/Error'
         default:
           $ref: '#/components/responses/Error'
+  /v1/checks:
+    post:
+      tags: [Analysis]
+      operationId: startCheck
+      summary: Отправить снимок этикетки и предпочтения
+      description: |
+        Всё тело до 1 МиБ. Один JPEG или PNG до 960 КиБ, каждая сторона от 200 до 2400 пикселей,
+        длинная сторона от 480 пикселей, всего до 3 600 000 пикселей. Требуется различимый текст.
+        По одному полю каждого вида. Бюджет в рублях, 0 без ограничения. Пустой профиль недопустим.
+        202 означает приём. Проверять итог через GET /v1/checks/{key}. На новый результат уходит одна проверка.
+        24 часа тот же ключ с теми же данными возвращает прежний результат или ошибку. Пока обработка идёт,
+        повтор POST возвращает 409 in_progress. При потере ответа сначала запросить статус, не менять ключ.
+      security:
+        - GuestSession: []
+      parameters:
+        - $ref: '#/components/parameters/AppRequest'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [photo, preferences, budget]
+              properties:
+                photo:
+                  type: string
+                  format: binary
+                preferences:
+                  $ref: '#/components/schemas/Preferences'
+                budget:
+                  type: string
+                  enum: ['0', '500', '1000', '2000', '5000']
+            encoding:
+              photo:
+                contentType: image/jpeg, image/png
+      responses:
+        '200':
+          $ref: '#/components/responses/Result'
+        '202':
+          $ref: '#/components/responses/Processing'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '502':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/recalculations:
+    post:
+      tags: [Analysis]
+      operationId: recalculate
+      summary: Пересчитать оценку с новым профилем без списания
+      description: |
+        Источник — результат текущего гостя за последние 24 часа. Нужен совместимый общий разбор.
+        Новая операция получает собственный ключ, отличный от source_key. Повторы и чтение результата
+        работают так же, как при новой проверке. Тело до 8192 байт. OCR и общий разбор не запускаются.
+      security:
+        - GuestSession: []
+      parameters:
+        - $ref: '#/components/parameters/AppRequest'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [source_key, preferences, budget]
+              properties:
+                source_key:
+                  $ref: '#/components/schemas/OperationKey'
+                preferences:
+                  $ref: '#/components/schemas/Preferences'
+                budget:
+                  type: integer
+                  enum: [0, 500, 1000, 2000, 5000]
+      responses:
+        '200':
+          $ref: '#/components/responses/Result'
+        '202':
+          $ref: '#/components/responses/Processing'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '502':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/checks/{key}:
+    get:
+      tags: [Analysis]
+      operationId: getCheck
+      summary: Открыть статус или итог своей проверки либо пересчёта
+      description: |
+        Ответ доступен только в той же сессии 24 часа с начала обработки. Чтение не расходует проверки.
+        Для чужого и отсутствующего ключа ответ одинаков. При unknown_outcome нет подтверждения успеха,
+        запрещено автоматически запускать повторную проверку.
+      security:
+        - GuestSession: []
+      parameters:
+        - in: path
+          name: key
+          required: true
+          schema:
+            $ref: '#/components/schemas/OperationKey'
+      responses:
+        '200':
+          $ref: '#/components/responses/Result'
+        '202':
+          $ref: '#/components/responses/Processing'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '502':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
 components:
   securitySchemes:
     GuestSession:
@@ -163,8 +322,7 @@ components:
       required: true
       description: Случайный UUID v4 в нижнем регистре. Один ключ на логическое действие гостя. Окно повтора 24 часа
       schema:
-        type: string
-        pattern: '^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$'
+        $ref: '#/components/schemas/OperationKey'
   headers:
     RequestID:
       description: Серверный идентификатор запроса. Входящий X-Request-ID не используется
@@ -177,6 +335,35 @@ components:
         type: string
         const: no-store
   responses:
+    Processing:
+      description: Работа принята, итог ещё не подтверждён
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestID'
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+        Retry-After:
+          description: Задержка до следующего чтения в секундах
+          schema: { type: integer, const: 1 }
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [state]
+            additionalProperties: false
+            properties:
+              state: { type: string, const: processing }
+    Result:
+      description: Подтверждённая оценка и варианты сравнения на момент проверки
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestID'
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Result'
     Balance:
       description: Остатки сессии на момент операции
       headers:
@@ -204,10 +391,11 @@ components:
     Error:
       description: |
         Код ошибки, безопасное сообщение и идентификатор запроса.
-        400 bad_request или invalid_key, 401 session_required, 403 origin_denied,
-        404 not_found, 405 method_not_allowed, 408 или 504 request_timeout,
-        409 key_conflict или balance_remaining, 413 payload_too_large, 431 headers_too_large,
-        500 internal_error, 503 dependency_unavailable или service_unavailable.
+        400 bad_request, invalid_profile или invalid_key, 401 session_required, 403 origin_denied,
+        404 not_found или result_not_found, 405 method_not_allowed, 408 или 504 request_timeout,
+        409 key_conflict, operation_busy, in_progress, unknown_outcome, common_unavailable, limit_exhausted или balance_remaining,
+        413 payload_too_large, 422 invalid_photo или unreadable_label, 429 capacity_full, 431 headers_too_large,
+        500 internal_error, 502 analysis_invalid, 503 provider_unavailable, dependency_unavailable или service_unavailable.
         Транспорт может закрыть соединение без JSON-ответа при нарушении протокола.
       headers:
         X-Request-ID:
@@ -219,6 +407,110 @@ components:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
   schemas:
+    OperationKey:
+      type: string
+      pattern: '^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$'
+    Preferences:
+      type: string
+      minLength: 1
+      maxLength: 500
+      description: Текст предпочтений без пробелов по краям
+    Evidence:
+      type: object
+      additionalProperties: false
+      required: [reason, fact]
+      properties:
+        reason: { type: string, minLength: 1 }
+        fact: { type: string, minLength: 1 }
+    Argument:
+      type: object
+      additionalProperties: false
+      required: [reason, basis, fact]
+      properties:
+        reason: { type: string, minLength: 1 }
+        basis:
+          type: string
+          enum: [listed, not_listed]
+          description: Название найдено или в списке нет известного обозначения
+        fact: { type: string, minLength: 1 }
+    Ingredient:
+      type: object
+      additionalProperties: false
+      required: [name, role]
+      properties:
+        name: { type: string, minLength: 1 }
+        role: { type: string, minLength: 1 }
+    Alternative:
+      type: object
+      additionalProperties: false
+      required: [id, title, volume_ml, shop, url, checked_on, price_rub, price_verified, indexed, stock, components, fit, reason, fact]
+      properties:
+        id: { type: integer, minimum: 1 }
+        title: { type: string, minLength: 1 }
+        volume_ml: { type: integer, minimum: 1 }
+        shop: { type: string, minLength: 1 }
+        url: { type: string, format: uri, pattern: '^https://' }
+        checked_on: { type: string, format: date }
+        price_rub: { type: [integer, 'null'], minimum: 1 }
+        price_verified: { type: boolean }
+        indexed:
+          type: boolean
+          description: Сведения доступны только в поисковой выдаче
+        stock: { type: string, enum: [in_stock, unknown] }
+        components:
+          type: array
+          minItems: 1
+          items: { type: string, minLength: 1 }
+        fit: { type: string, enum: [strong, partial] }
+        reason: { type: string, minLength: 1 }
+        fact: { type: string, minLength: 1 }
+    Result:
+      type: object
+      additionalProperties: false
+      required: [verdict, conclusion, reasons, summary, common_reasons, ingredients, label, cautions, limitations, alternatives, incomplete]
+      properties:
+        verdict: { type: string, enum: [suitable, unsuitable, unclear] }
+        conclusion: { type: string, minLength: 1 }
+        reasons:
+          type: array
+          maxItems: 3
+          items:
+            $ref: '#/components/schemas/Argument'
+        summary: { type: string, minLength: 1 }
+        common_reasons:
+          type: array
+          minItems: 1
+          maxItems: 3
+          items:
+            $ref: '#/components/schemas/Evidence'
+        ingredients:
+          type: array
+          minItems: 3
+          maxItems: 80
+          items:
+            $ref: '#/components/schemas/Ingredient'
+        label:
+          type: string
+          minLength: 1
+          description: Исходный текст списка с этикетки
+        cautions:
+          type: array
+          maxItems: 4
+          items:
+            $ref: '#/components/schemas/Evidence'
+        limitations:
+          type: array
+          minItems: 1
+          maxItems: 6
+          items: { type: string, minLength: 1 }
+        alternatives:
+          type: array
+          maxItems: 3
+          items:
+            $ref: '#/components/schemas/Alternative'
+        incomplete:
+          type: boolean
+          description: Часть вариантов не проверена или каталог недоступен
     Balance:
       type: object
       additionalProperties: false
@@ -262,6 +554,18 @@ components:
                 - session_required
                 - origin_denied
                 - balance_remaining
+                - invalid_profile
+                - operation_busy
+                - in_progress
+                - unknown_outcome
+                - result_not_found
+                - limit_exhausted
+                - common_unavailable
+                - invalid_photo
+                - unreadable_label
+                - capacity_full
+                - analysis_invalid
+                - provider_unavailable
                 - key_conflict
                 - not_found
                 - method_not_allowed
