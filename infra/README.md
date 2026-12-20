@@ -76,7 +76,7 @@ docker compose --env-file infra/.env -f infra/compose.yaml exec -T gateway wget 
 docker compose --env-file infra/.env -f infra/compose.yaml exec -T gateway wget -q -T 5 -O /dev/null http://127.0.0.1:8080/api/readyz
 ```
 
-Открыть `http://127.0.0.1:8080`: доступны экраны PWA `/` и `/profile`. `http://127.0.0.1:8080/api/readyz` при доступной БД возвращает HTTP 200 и `{"status":"ok"}`. `--wait` проверяет контейнерные healthchecks, поэтому readiness отдельно проверяется через шлюз. Первая миграция загружает [демонстрационный каталог](../docs/catalog.md). Повторная команда `up` пропускает уже применённые миграции.
+Открыть `http://127.0.0.1:8080`: доступны экраны PWA `/`, `/profile` и `/limits`. `http://127.0.0.1:8080/api/readyz` при доступной БД возвращает HTTP 200 и `{"status":"ok"}`. `--wait` проверяет контейнерные healthchecks, поэтому readiness отдельно проверяется через шлюз. Первая миграция загружает [демонстрационный каталог](../docs/catalog.md). Повторная команда `up` пропускает уже применённые миграции.
 
 ```sh
 task check
@@ -175,6 +175,6 @@ docker build --target runtime -t posostavu-postgres:local infra/postgres
 docker build -f apps/pwa/Dockerfile --target runtime -t posostavu-pwa:local .
 ```
 
-Контекст API и миграций — `apps/api`, PostgreSQL — `infra/postgres`. Dockerfile PostgreSQL не копирует локальные файлы, его `.dockerignore` исключает весь контекст. Скрипт инициализации ролей монтируется Compose только для чтения. Образ шлюза собирается существующим `apps/pwa/Dockerfile` из корня: Node.js собирает PWA, Caddy раздаёт статику и использует `infra/Caddyfile`. Отдельного Caddy в Go или второго веб-сервера нет. Корневой `.dockerignore` разрешает из `infra` только Caddyfile. Env-файлы не входят в образ.
+Контекст API и миграций — `apps/api`, PostgreSQL — `infra/postgres`. Dockerfile PostgreSQL не копирует локальные файлы, его `.dockerignore` исключает весь контекст. Скрипт инициализации ролей монтируется Compose только для чтения. Образ шлюза собирается существующим `apps/pwa/Dockerfile` из корня: Node.js собирает PWA, Caddy раздаёт статику и использует `infra/Caddyfile`. Отдельного Caddy в Go или второго веб-сервера нет. Корневой `.dockerignore` разрешает из `infra` только Caddyfile и файлы сборки в `caddy/`. Env-файлы не входят в образ.
 
-Базовые образы PWA и ограничения их аудита описаны в [отчёте каркаса PWA](../openspec/changes/bootstrap-pwa/security-audit.md). Эти находки остаются открытыми. Перед публикацией в интернете нужны отдельная серверная конфигурация и повторная оценка рисков.
+Базовые образы PWA и ограничения их аудита описаны в [отчёте каркаса PWA](../openspec/changes/bootstrap-pwa/security-audit.md). Исправления и результаты повторной проверки четырёх образов приведены в [отчёте по контейнерам](../docs/container-security.md). Для выкладки используется [production Compose](../docs/cd.md).
