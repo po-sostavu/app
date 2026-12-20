@@ -106,12 +106,14 @@ export function apiClient(base: string, transport: typeof fetch = fetch) {
     return data;
   }
 
-  async function open(signal: AbortSignal) {
+  async function open(signal: AbortSignal, onMissing?: () => void) {
     try {
       return await balance(signal);
     } catch (e) {
       if (codeOf(e) !== 'session_required') throw e;
     }
+    if (signal.aborted) throw new Failure('cancelled');
+    onMissing?.();
     const { status, data } = await request('/session', 'POST', signal);
     if (status !== 200 || !isBalance(data)) throw new Failure('unconfirmed');
     try {
