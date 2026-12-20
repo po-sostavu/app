@@ -350,6 +350,7 @@ Compose настроен для локальной разработки. Общ�
 | `task fmt:check`                           | Проверка формата без изменения файлов                            |
 | `task lint`                                | golangci-lint: govet, staticcheck, errcheck, ineffassign, unused |
 | `task test`                                | `go test ./...`                                                  |
+| `task test:integration`                    | Тесты с миграциями на временной PostgreSQL                       |
 | `task test:race`                           | Тесты с race detector в поддерживаемой среде                     |
 | `task check`                               | Формат, линтинг, тесты и сборка                                  |
 | `task build`                               | Сборка API и инструмента миграций                                |
@@ -367,7 +368,7 @@ Compose настроен для локальной разработки. Общ�
 
 ```sh
 go test ./...
-go tool '-modfile=tools/go.mod' golangci-lint run ./...
+go tool '-modfile=tools/go.mod' golangci-lint run --build-tags=integration ./...
 go build ./...
 go tool '-modfile=tools/go.mod' govulncheck ./...
 ```
@@ -380,4 +381,4 @@ task check
 
 `go test -race ./...` требует поддерживаемую ОС/архитектуру и C-компилятор для cgo. Race detector обнаруживает гонки памяти Go. Транзакционные гонки PostgreSQL проверяются отдельными интеграционными сценариями.
 
-Обычные тесты работают без БД. Для интеграционной проверки выделите отдельную PostgreSQL с ролями проекта, примените миграции и передайте настройки подключения рабочей роли через окружение. Из `apps/api` запустите `POSOSTAVU_TEST_DB=1 go test -tags=integration -race -count=1 ./...`. Тест каталога проверяет все десять карточек и смену даты в Москве. [CI](../../docs/ci.md) проверяет сборки и доставку отдельно.
+Обычные тесты работают без БД. Для интеграционных тестов соберите образы PostgreSQL и мигратора по [инструкции CI](../../docs/ci.md#локальное-воспроизведение) и выполните `task test:integration`. Скрипт сам создаст чистую БД, применит миграции и удалит тестовые данные при выходе. При отдельном запуске на подготовленной тестовой PostgreSQL передайте параметры рабочей роли через окружение и выполните `POSOSTAVU_TEST_DB=1 go test -p 1 -tags=integration -race -count=1 ./...`. Тесты меняют данные, включая глобальные квоты. Используйте только изолированную тестовую БД.

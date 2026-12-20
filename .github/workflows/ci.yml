@@ -180,6 +180,9 @@ jobs:
           path: ${{ runner.temp }}/images
       - name: Load and verify checked images
         run: go -C tools/delivery run ./cmd/release load "$RUNNER_TEMP/images" "$GITHUB_SHA"
+      - name: Test API against disposable PostgreSQL and packaged migrations
+        working-directory: apps/api
+        run: bash scripts/test-integration.sh
       - name: Exercise isolated blue-green deployment and rollback
         env:
           TRAEFIK_TEST_IMAGE: traefik:v2.11.61@sha256:262ccbae7ee89fbc17b2ec1c2c4718b48d4b4a7a38c8c26a8593b074fdbc7844
