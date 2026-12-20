@@ -9,6 +9,7 @@ import (
 	"github.com/jmoiron/sqlx"
 
 	"github.com/po-sostavu/app/apps/api/internal/analysis/application/command"
+	"github.com/po-sostavu/app/apps/api/internal/analysis/domain"
 )
 
 type Capacity struct {
@@ -38,7 +39,7 @@ func (s Capacity) Acquire(ctx context.Context, kind command.Kind) (string, error
  WHERE slot = (SELECT slot FROM analysis_provider_slot
   WHERE ticket IS NULL OR held_until<=statement_timestamp()
   ORDER BY slot LIMIT 1 FOR UPDATE SKIP LOCKED)
- RETURNING ticket::text`, command.ReservationLifetime).Scan(&ticket)
+ RETURNING ticket::text`, domain.ReservationLifetime).Scan(&ticket)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", command.ErrCapacity
 	}

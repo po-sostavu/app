@@ -78,17 +78,12 @@ func upload(t *testing.T, s command.Session) command.Submission {
 // Lose the acknowledgement only after the actual deposit of the receipt.
 type lostCommit struct{ Ledger }
 
-func (l lostCommit) Update(ctx context.Context, o command.Owner, k string, fn command.Decision) error {
-	var done bool
-	err := l.Ledger.Update(ctx, o, k, func(g command.Locked) (*command.Change, error) {
-		c, e := fn(g)
-		done = c != nil && c.Operation.State == command.Completed
-		return c, e
-	})
-	if err == nil && done {
-		return context.DeadlineExceeded
+func (l lostCommit) Update(ctx context.Context, o command.Owner, k string, w command.Write) (command.Commit, error) {
+	commit, err := l.Ledger.Update(ctx, o, k, w)
+	if err == nil && commit.Operation.State == domain.Completed {
+		return command.Commit{}, context.DeadlineExceeded
 	}
-	return err
+	return commit, err
 }
 
 func TestSubmitRecoverAndReassess(t *testing.T) {
