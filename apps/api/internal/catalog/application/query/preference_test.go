@@ -13,3 +13,31 @@ func TestExplicitExclusions(t *testing.T) {
 		t.Fatal("unverified exclusion")
 	}
 }
+
+func TestSpecificAndGroupExclusions(t *testing.T) {
+	t.Parallel()
+	for _, name := range []string{"Sodium Coceth Sulfate", "Sodium Coco-Sulfate", "Ammonium Laureth Sulphate"} {
+		names := []string{"Water", name, "Glycerin"}
+		for _, p := range []string{"Без сульфатов", "без отдушек и сульфатов", "sulphate-free"} {
+			if Conflict(names, p) != name {
+				t.Errorf("missing evidence for %q and %q", p, name)
+			}
+		}
+		if Conflict(names, "без SLS и SLES") != "" || Conflict(names, "без SLES/SLS") != "" {
+			t.Errorf("unsupported exclusion for %q", name)
+		}
+	}
+	for preference, name := range map[string]string{
+		"без SLS и SLES":          "Sodium Laureth Sulphate (SLES)",
+		"без SLES, SLS":           "Sodium Lauryl Sulfate",
+		"без SLS/SLES и отдушек":  "Parfum (Fragrance)",
+		"без сульфатов и отдушки": "Fragrance",
+	} {
+		if Conflict([]string{name}, preference) != name {
+			t.Errorf("missed list in %q", preference)
+		}
+	}
+	if Conflict([]string{"Sodium C14-16 Olefin Sulfonate", "Behentrimonium Methosulfate"}, "без сульфатов") != "" {
+		t.Error("must not infer a detergent conflict from a similar spelling")
+	}
+}

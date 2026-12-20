@@ -48,6 +48,9 @@ func TestCatalogPostgres(t *testing.T) {
 	if len(query.Select(cards, original, "Мне нужен шампунь без отдушек", 0).Candidates()) != 0 {
 		t.Fatal("all demo products declare perfume")
 	}
+	if query.Conflict(cards[6].Components, "без сульфатов") != "Sodium Coceth Sulfate" || query.Conflict(cards[6].Components, "без SLS и SLES") != "" {
+		t.Fatal("coceth sulfate in the seventh card")
+	}
 	selection := query.Select(cards, original, "Без SLES", 1000)
 	candidates := selection.Candidates()
 	if len(candidates) != 2 || candidates[0].ID != 4 || candidates[1].ID != 9 {
