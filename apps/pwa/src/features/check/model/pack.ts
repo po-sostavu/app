@@ -1,4 +1,4 @@
-import { Failure, codeOf } from '../api/client';
+import { Failure } from '../api/client';
 import type { apiClient } from '../api/client';
 import { isOffer, object } from './contract';
 import type { Balance, Offer } from './contract';
@@ -53,16 +53,11 @@ export async function activate(
   pending: Activation,
   signal: AbortSignal,
 ) {
-  // A lost response can hide a successful pack. Trust a fresh read, never the
-  // historical balance replayed by an idempotent POST.
   const before = await api.balance(signal);
-  if (!empty(before)) return before;
   if (expired(pending) || !before.offers.some((o) => sameOffer(o, pending.offer)))
     throw new Failure('invalid_pack');
-  try {
-    await api.pack(pending.key, pending.offer.id, signal);
-  } catch (e) {
-    if (codeOf(e) !== 'balance_remaining') throw e;
-  }
+  // A positive balance might belong to another purchase. Only the original key
+  // confirms this one, and its receipt may predate a later debit.
+  await api.pack(pending.key, pending.offer.id, signal);
   return api.balance(signal);
 }

@@ -22,6 +22,7 @@ const (
 	ErrUnknown             = domain.Uncertain
 	ErrNoChecks            = domain.NoChecks
 	ErrRemaining           = domain.ChecksRemaining
+	ErrBalanceFull         = domain.BalanceFull
 
 	Check       = domain.Check
 	Recalculate = domain.Recalculate
@@ -67,10 +68,14 @@ type Ledger struct {
 }
 
 func (l Ledger) Activate(ctx context.Context, s Session, key string) (domain.Balance, error) {
-	return l.Purchase(ctx, s, key, domain.LegacyPackID)
+	return l.checkout(ctx, s, key, domain.LegacyPackID, domain.LegacyActivation)
 }
 
 func (l Ledger) Purchase(ctx context.Context, s Session, key, offerID string) (domain.Balance, error) {
+	return l.checkout(ctx, s, key, offerID, domain.TopUp)
+}
+
+func (l Ledger) checkout(ctx context.Context, s Session, key, offerID string, mode domain.PurchaseMode) (domain.Balance, error) {
 	var result domain.Balance
 	if s == (Session{}) {
 		return result, ErrSession
@@ -88,7 +93,7 @@ func (l Ledger) Purchase(ctx context.Context, s Session, key, offerID string) (d
 		fingerprint = s.Fingerprint([]byte(domain.Activate))
 	}
 	posted, err := l.Store.Update(ctx, s.Owner(), key, Write{Decide: func(a domain.Account) (domain.Posting, error) {
-		return a.Buy(offer, fingerprint)
+		return a.Buy(offer, fingerprint, mode)
 	}})
 	if err != nil {
 		return domain.Balance{}, err
@@ -104,10 +109,6 @@ func (l Ledger) Purchase(ctx context.Context, s Session, key, offerID string) (d
 	}
 	if op.Failure != "" {
 		return domain.Balance{}, op.Failure
-	}
-	if posted.Replay {
-		// At the time of this v1 checkout both balances had to be empty.
-		return domain.Balance{Month: domain.Balance{}.At(op.Started).Month, Paid: offer.Checks}, nil
 	}
 	return posted.Balance, nil
 }

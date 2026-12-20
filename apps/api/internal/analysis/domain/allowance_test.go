@@ -34,9 +34,6 @@ func TestResetAtMoscowMidnight(t *testing.T) {
 func TestRepeatedPack(t *testing.T) {
 	pack, _ := FindPack(LegacyPackID)
 	b := Balance{}.At(time.Unix(1800000000, 0))
-	if _, err := b.Purchase(pack); !errors.Is(err, ErrRemaining) {
-		t.Fatal("early demo")
-	}
 	for range 10 {
 		next, source, err := b.Spend()
 		if err != nil || source != Free {
@@ -50,16 +47,13 @@ func TestRepeatedPack(t *testing.T) {
 		}
 		next, err := b.Purchase(pack)
 		if err != nil || next.Paid != 20 || next.Free != 0 {
-			t.Fatal("demo")
+			t.Fatal("pack")
 		}
 		b = next
-		if _, err := b.Purchase(pack); !errors.Is(err, ErrRemaining) {
-			t.Fatal("overlapping packs")
-		}
 		for range 20 {
 			next, source, err := b.Spend()
 			if err != nil || source != PackDebit {
-				t.Fatal("demo debit")
+				t.Fatal("paid debit")
 			}
 			b = next
 		}
