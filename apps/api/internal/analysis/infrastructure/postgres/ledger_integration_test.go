@@ -69,13 +69,24 @@ func simultaneous(fn func(int) error) [2]error {
 	return errs
 }
 
-func document() command.Document {
-	return command.Document{Version: 1, CommonKey: [32]byte{1}, Body: []byte(`{"test":true}`)}
+func receiptFixture(t *testing.T, db Ledger) command.Document {
+	t.Helper()
+	cache, label, doc := sampleCommon(t, db)
+	key := domain.CommonKey(label.Ingredients)
+	id, err := cache.TryClaim(t.Context(), key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = cache.Publish(t.Context(), key, id, doc); err != nil {
+		t.Fatal(err)
+	}
+	return command.Document{Version: 1, CommonKey: key, Body: []byte(`{"test":true}`)}
 }
 
 func TestLastUnitAndReplayAcrossPools(t *testing.T) {
 	ctx := t.Context()
 	a, b := testStore(t), testStore(t)
+	fixture := receiptFixture(t, a)
 	s := createGuest(t, a, 1)
 	services := [2]command.Ledger{{Store: a}, {Store: b}}
 	var permits [2]command.Permit
@@ -99,15 +110,15 @@ func TestLastUnitAndReplayAcrossPools(t *testing.T) {
 	if a.DB.Stats().InUse+b.DB.Stats().InUse != 0 {
 		t.Error("connection held by worker")
 	}
-	errs = simultaneous(func(i int) error { return services[i].Complete(ctx, permits[winner], document()) })
+	errs = simultaneous(func(i int) error { return services[i].Complete(ctx, permits[winner], fixture) })
 	if (errs[0] == nil) == (errs[1] == nil) {
 		t.Fatalf("double completion: %v", errs)
 	}
 	entry, err := b.Lookup(ctx, s.Owner(), req.Key)
-	if err != nil || entry.Sealed == nil || bytes.Contains(entry.Sealed.Body, document().Body) || entry.Debit != domain.Free {
+	if err != nil || entry.Sealed == nil || bytes.Contains(entry.Sealed.Body, fixture.Body) || entry.Debit != domain.Free {
 		t.Fatal("invalid protected receipt")
 	}
-	if _, doc, err := peer.Begin(ctx, req); err != nil || doc == nil || string(doc.Body) != string(document().Body) {
+	if _, doc, err := peer.Begin(ctx, req); err != nil || doc == nil || string(doc.Body) != string(fixture.Body) {
 		t.Fatalf("replay: %v", err)
 	}
 	req.Fingerprint = s.Fingerprint([]byte("different"))
@@ -129,7 +140,7 @@ func TestLastUnitAndReplayAcrossPools(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = peer.Complete(ctx, p, document()); err != nil {
+	if err = peer.Complete(ctx, p, fixture); err != nil {
 		t.Fatal(err)
 	}
 	if balance, err := peer.Limits(ctx, s); err != nil || !balance.Empty() {
@@ -140,6 +151,7 @@ func TestLastUnitAndReplayAcrossPools(t *testing.T) {
 func TestDemoAcrossPools(t *testing.T) {
 	ctx := t.Context()
 	a, b := testStore(t), testStore(t)
+	fixture := receiptFixture(t, a)
 	services := [2]command.Ledger{{Store: a}, {Store: b}}
 	s := createGuest(t, a, 0)
 	errs := simultaneous(func(i int) error {
@@ -157,7 +169,7 @@ func TestDemoAcrossPools(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = services[0].Complete(ctx, p, document()); err != nil {
+	if err = services[0].Complete(ctx, p, fixture); err != nil {
 		t.Fatal(err)
 	}
 	if snap, err := services[1-winner].Activate(ctx, s, request(s, winner).Key); err != nil || snap.Demo != 20 {
@@ -190,6 +202,7 @@ func (l invalidWrite) Update(ctx context.Context, id command.Owner, key string, 
 func TestReceiptFailureRollsBackDebit(t *testing.T) {
 	ctx := t.Context()
 	db := testStore(t)
+	fixture := receiptFixture(t, db)
 	api := command.Ledger{Store: db}
 	s := createGuest(t, db, 1)
 	req := request(s, 5)
@@ -198,7 +211,7 @@ func TestReceiptFailureRollsBackDebit(t *testing.T) {
 		t.Fatal(err)
 	}
 	broken := command.Ledger{Store: invalidWrite{db}}
-	if err = broken.Complete(ctx, p, document()); err == nil {
+	if err = broken.Complete(ctx, p, fixture); err == nil {
 		t.Fatal("expected receipt constraint failure")
 	}
 	if _, err = api.Result(ctx, s, req.Key); !errors.Is(err, command.ErrRunning) {

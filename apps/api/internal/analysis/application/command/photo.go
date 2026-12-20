@@ -54,17 +54,23 @@ func (d *PhotoReader) Read(mime string, data []byte) (Photo, error) {
 	return Photo{jpeg: b.Bytes()}, nil
 }
 
-// Only reject near-uniform frames here. Legibility and coverage require OCR.
+// A smooth shadow on an empty bottle can span most of the brightness range.
+// Look for multiple local edges instead. OCR still decides legibility.
 func hasContrast(m image.Image) bool {
 	bounds := m.Bounds()
-	lo, hi := uint32(65535), uint32(0)
-	for y := bounds.Min.Y; y < bounds.Max.Y; y += 4 {
-		for x := bounds.Min.X; x < bounds.Max.X; x += 4 {
-			r, g, b, _ := m.At(x, y).RGBA()
-			v := (299*r + 587*g + 114*b) / 1000
-			lo, hi = min(lo, v), max(hi, v)
-			if hi-lo > 4096 {
-				return true
+	luma := func(x, y int) int {
+		r, g, b, _ := m.At(x, y).RGBA()
+		return int((299*r + 587*g + 114*b) / 1000)
+	}
+	edges := 0
+	for y := bounds.Min.Y + 4; y < bounds.Max.Y; y += 4 {
+		for x := bounds.Min.X + 4; x < bounds.Max.X; x += 4 {
+			a, b, c := luma(x, y), luma(x-4, y), luma(x, y-4)
+			if max(a, b, c)-min(a, b, c) > 4096 {
+				edges++
+				if edges == 8 {
+					return true
+				}
 			}
 		}
 	}

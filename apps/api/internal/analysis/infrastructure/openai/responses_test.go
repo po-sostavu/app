@@ -41,7 +41,9 @@ func picture(t *testing.T) command.Photo {
 	t.Helper()
 	var b bytes.Buffer
 	src := image.NewGray(image.Rect(0, 0, 500, 300))
-	src.SetGray(0, 0, color.Gray{Y: 200})
+	for y := range 150 {
+		src.SetGray(0, y, color.Gray{Y: 200})
+	}
 	if err := png.Encode(&b, src); err != nil {
 		t.Fatal(err)
 	}

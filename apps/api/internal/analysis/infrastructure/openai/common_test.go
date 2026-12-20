@@ -1,0 +1,45 @@
+package openai
+
+import (
+	"bytes"
+	"encoding/json/v2"
+	"io"
+	"net/http"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/po-sostavu/app/apps/api/internal/analysis/application/command"
+)
+
+func TestProfileFreeComposition(t *testing.T) {
+	t.Parallel()
+	names := []string{"Aqua", "Glycerin", "Parfum"}
+	response := `{
+  "summary":"В составе есть увлажняющий компонент и отдушка.",
+  "reasons":[{"reason":"Увлажняющий компонент связывает воду.","fact":"Glycerin"}],
+  "ingredients":[{"name":"Aqua","role":"Растворяет другие вещества."},{"name":"Glycerin","role":"Помогает удерживать влагу."},{"name":"Parfum","role":"Придаёт запах."}],
+  "cautions":[],"limitations":["Концентрации не указаны."]}`
+	for _, valid := range []bool{true, false} {
+		c := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+			b, err := io.ReadAll(r.Body)
+			encoded, _ := json.Marshal(names)
+			data, _ := json.Marshal(string(encoded))
+			if err != nil || !bytes.Contains(b, data) || !bytes.Contains(b, []byte(`"model":"text-v2"`)) || bytes.Contains(b, []byte("image_url")) || !bytes.Contains(b, []byte("Минто")) {
+				t.Error("expected a text-only request for ordered ingredients")
+			}
+			raw := response
+			if !valid {
+				raw = strings.Replace(raw, `"fact":"Glycerin"`, `"fact":"Other"`, 1)
+			}
+			_, _ = io.WriteString(w, message(raw))
+		})
+		common, err := c.Explain(t.Context(), names)
+		if valid && (err != nil || !slices.Equal(names, common.Names())) {
+			t.Errorf("valid answer: %v", err)
+		}
+		if !valid && (err != command.ErrInvalidOutput || common.Summary != "") {
+			t.Errorf("invalid answer escaped: %v", err)
+		}
+	}
+}

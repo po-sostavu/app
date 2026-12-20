@@ -20,13 +20,43 @@ type Selection struct {
 
 var noFragrance = regexp.MustCompile(`(?i)(^|[^\pL])(?:без\s+(?:отдуш(?:ек|ки)|ароматизатор(?:ов|а)|парфюмерной\s+композиции|parfum|fragrance)|fragrance[ -]free)(?:$|[^\pL])`)
 
+var (
+	noSLES     = regexp.MustCompile(`(?i)(?:^|[^\pL])без\s+(?:sles|sodium laureth sul(?:f|ph)ate|лауретсульфата натрия)(?:$|[^\pL])`)
+	noSLS      = regexp.MustCompile(`(?i)(?:^|[^\pL])без\s+(?:sls|sodium lauryl sul(?:f|ph)ate|лаурилсульфата натрия)(?:$|[^\pL])`)
+	noSulfates = regexp.MustCompile(`(?i)(?:^|[^\pL])(?:без\s+сульфатов|бессульфатн\pL*|sul(?:f|ph)ate[ -]free|без\s+(?:sls\s*(?:[+,/]|и)\s*sles|sles\s*(?:[+,/]|и)\s*sls))(?:$|[^\pL])`)
+)
+
+// Conflict returns a concrete counterexample, never a promise of tolerability.
+func Conflict(names []string, preferences string) string {
+	group := noSulfates.MatchString(preferences)
+	fragrance := noFragrance.MatchString(preferences)
+	sles, sls := noSLES.MatchString(preferences), noSLS.MatchString(preferences)
+	for _, name := range names {
+		k := labelKey(name)
+		if fragrance && k == "fragrance" || (sles || group) && k == "sles" || (sls || group) && k == "sls" ||
+			group && (k == "sodiumcocosulfate" || k == "ammoniumlaurylsulfate" || k == "ammoniumlaurethsulfate") {
+			return name
+		}
+	}
+	return ""
+}
+
+// Absence only concerns these explicit label entries and their known variants.
+func Absence(names []string, fact string) bool {
+	switch fact {
+	case "Parfum", "Sodium Lauryl Sulfate", "Sodium Laureth Sulfate":
+		return !contains(names, labelKey(fact))
+	default:
+		return false
+	}
+}
+
 // Select limits the set the evaluator may refer to. Zero means no price ceiling.
 func Select(cards []Card, original []string, preferences string, budget int) Selection {
 	set := Selection{original: slices.Clone(original), allowed: make(map[int]Card)}
 	if len(original) == 0 {
 		return set
 	}
-	exclude := noFragrance.MatchString(preferences)
 	for _, card := range cards {
 		if card.Stock != InStock && card.Stock != Unknown || len(card.Components) == 0 || card.URL == "" {
 			continue
@@ -37,7 +67,7 @@ func Select(cards []Card, original []string, preferences string, budget int) Sel
 		if slices.EqualFunc(original, card.Components, func(a, b string) bool { return labelKey(a) == labelKey(b) }) {
 			continue
 		}
-		if exclude && contains(card.Components, "fragrance") {
+		if Conflict(card.Components, preferences) != "" {
 			continue
 		}
 		set.allowed[card.ID] = card
@@ -77,9 +107,9 @@ func labelKey(raw string) string {
 		return "water"
 	case "parfum", "fragrance", "parfumfragrance", "perfume", "парфюмернаяотдушка", "fragranceparfum", "parfum/fragrance", "fragrance/parfum", "отдушка", "парфюмернаякомпозиция":
 		return "fragrance"
-	case "sodiumlaurethsulfate", "sodiumlaurethsulphate", "лауретсульфатнатрия", "лауретсульфатнатрияsles":
+	case "sodiumlaurethsulfate", "sodiumlaurethsulphate", "лауретсульфатнатрия", "лауретсульфатнатрияsles", "sodiumlaurethsulfatesles", "slessodiumlaurethsulfate":
 		return "sles"
-	case "sodiumlaurylsulfate", "sodiumlaurylsulphate", "лаурилсульфатнатрия":
+	case "sodiumlaurylsulfate", "sodiumlaurylsulphate", "лаурилсульфатнатрия", "sodiumlaurylsulfatesls", "slssodiumlaurylsulfate":
 		return "sls"
 	default:
 		return raw
