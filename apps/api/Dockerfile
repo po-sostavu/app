@@ -1,4 +1,4 @@
-FROM golang:1.27.4-alpine3.24@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS build
+FROM golang:1.27.5-alpine3.24@sha256:73ccbb50bd7aee45389a12248d61e76f144a841429551fd6208201b535b09868 AS build
 
 WORKDIR /src
 ENV CGO_ENABLED=0 GOTOOLCHAIN=local
@@ -15,7 +15,9 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 
 FROM alpine:3.24.4@sha256:3f4d6b32e26703c6082839234f43769d5046b3ac7c910033911d1e71d8cd630a AS runtime
 
-RUN apk add --no-cache ca-certificates 'zlib>=1.4-r0' && \
+RUN apk add --no-cache ca-certificates 'zlib>=1.4-r0' \
+        'busybox>=1.37.0-r35' 'busybox-binsh>=1.37.0-r35' 'ssl_client>=1.37.0-r35' \
+        'libcrypto3>=3.5.10-r0' 'libssl3>=3.5.10-r0' && \
     addgroup -g 10001 app && \
     adduser -D -H -u 10001 -G app app
 USER 10001:10001
