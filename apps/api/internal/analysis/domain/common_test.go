@@ -22,7 +22,9 @@ func TestCommonIdentityAndSpelling(t *testing.T) {
 	}
 	for _, other := range [][32]byte{
 		CommonKey([]string{"Parfum", names[1], "Aqua"}), CommonKey([]string{"Aqua", "Sodium Lauryl Sulfate", "Parfum"}),
-		versionedKey(names, 2, 1, 1), versionedKey(names, 1, 2, 1), versionedKey(names, 1, 1, 2),
+		versionedKey(names, NormalizationVersion+1, SchemaVersion, RulesVersion),
+		versionedKey(names, NormalizationVersion, SchemaVersion+1, RulesVersion),
+		versionedKey(names, NormalizationVersion, SchemaVersion, RulesVersion-1),
 	} {
 		if key == other {
 			t.Fatal("incompatible reuse")

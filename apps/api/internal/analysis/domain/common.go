@@ -13,7 +13,7 @@ import (
 const (
 	NormalizationVersion = 1
 	SchemaVersion        = 1
-	RulesVersion         = 1
+	RulesVersion         = 2
 )
 
 func CommonKey(names []string) [32]byte {
