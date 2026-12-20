@@ -1,9 +1,17 @@
 import { isPriceCategory } from '@/shared/api';
 import type { PriceCategory } from '@/shared/api';
 
+export interface Offer {
+  id: string;
+  checks: 5 | 10 | 20;
+  price_rub: number;
+  payment: 'test';
+}
+
 export interface Balance {
   free: number;
-  demo: number;
+  paid: number;
+  offers: Offer[];
   reset_at: string;
 }
 
@@ -127,14 +135,35 @@ function alternative(value: unknown): value is Alternative {
   );
 }
 
-export function isBalance(value: unknown): value is Balance {
+export function isOffer(value: unknown): value is Offer {
   return (
     object(value) &&
-    count(value.free, 0, 10) &&
-    count(value.demo, 0, 20) &&
-    text(value.reset_at) &&
-    Number.isFinite(Date.parse(value.reset_at))
+    text(value.id) &&
+    /^[a-z0-9-]{1,48}$/.test(value.id) &&
+    (value.checks === 5 || value.checks === 10 || value.checks === 20) &&
+    count(value.price_rub, 1, 100000) &&
+    value.payment === 'test'
   );
+}
+
+export function readBalance(value: unknown): Balance | null {
+  if (
+    !object(value) ||
+    !count(value.free, 0, 10) ||
+    !text(value.reset_at) ||
+    !Number.isFinite(Date.parse(value.reset_at))
+  )
+    return null;
+  const paid = value.paid === undefined ? value.demo : value.paid;
+  if (!count(paid, 0, 20) || (value.demo !== undefined && value.demo !== paid)) return null;
+  // An unavailable or malformed price list must not block existing checks.
+  const { offers } = value;
+  const valid =
+    value.paid !== undefined &&
+    list(offers, isOffer, 1, 3) &&
+    new Set(offers.map((o) => o.id)).size === offers.length &&
+    new Set(offers.map((o) => o.checks)).size === offers.length;
+  return { free: value.free, paid, reset_at: value.reset_at, offers: valid ? offers : [] };
 }
 
 // Ignore additional v1 fields. Do not display a partial or unsafe payload.

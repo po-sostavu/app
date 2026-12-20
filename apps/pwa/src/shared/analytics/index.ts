@@ -5,7 +5,7 @@ export type Action =
         | 'profile_deleted'
         | 'photo_submitted'
         | 'limits_opened'
-        | 'demo_requested';
+        | 'trial_pack_requested';
     }
   | { kind: 'alternatives_viewed'; count: number }
   | { kind: 'compared' | 'store_opened'; position: number }
@@ -25,7 +25,7 @@ function fields(action: Action): Action | null {
     case 'profile_deleted':
     case 'photo_submitted':
     case 'limits_opened':
-    case 'demo_requested':
+    case 'trial_pack_requested':
       return { kind };
     case 'alternatives_viewed':
       return Number.isInteger(action.count) && action.count >= 0 && action.count <= 3

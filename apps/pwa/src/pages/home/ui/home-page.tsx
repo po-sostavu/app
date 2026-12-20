@@ -2,7 +2,7 @@ import { useState } from 'react';
 
 import { Anchor, Button, Paper, Stack, Text, Title } from '@mantine/core';
 import { useNetwork } from '@mantine/hooks';
-import { IconGift, IconRefresh, IconScan, IconShieldCheck } from '@tabler/icons-react';
+import { IconRefresh, IconScan, IconShieldCheck, IconShoppingBag } from '@tabler/icons-react';
 import { Link } from 'react-router';
 
 import { BalancePanel, useCheck } from '@/features/check';
@@ -115,12 +115,10 @@ export function HomePage() {
                 <Button
                   component={Link}
                   to="/limits"
-                  leftSection={<IconGift size={20} aria-hidden="true" />}
+                  leftSection={<IconShoppingBag size={20} aria-hidden="true" />}
                   onClick={() => record({ kind: 'limits_opened' })}
                 >
-                  {allowance.exhausted
-                    ? 'Проверки закончились. Получить 20 бесплатно'
-                    : 'Уточнить остаток'}
+                  {allowance.exhausted ? 'Проверки закончились. Выбрать пакет' : 'Уточнить остаток'}
                 </Button>
               )}
             {canSend && !allowance.exhausted && (

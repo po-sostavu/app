@@ -32,7 +32,7 @@ describe('События интерфейса', () => {
     expect(() => record({ kind: 'photo_submitted' })).not.toThrow();
     expect(() =>
       record(
-        { kind: 'demo_requested' },
+        { kind: 'trial_pack_requested' },
         {
           observe() {
             throw new Error();
