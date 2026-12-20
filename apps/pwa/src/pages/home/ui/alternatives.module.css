@@ -2,10 +2,7 @@
   font-size: clamp(1.42rem, 4vw, 1.8rem);
   letter-spacing: -0.03em;
   font-weight: 740;
-  scroll-margin-top: 20px;
-}
-.heading:focus {
-  outline: none;
+  margin-top: 8px;
 }
 .icon {
   color: var(--app-accent);
@@ -20,10 +17,9 @@
   padding: clamp(16px, 3vw, 22px);
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 10px;
   background: var(--app-surface);
   border-radius: 20px;
-  container-type: inline-size;
 }
 .fit {
   color: var(--app-accent);
@@ -33,9 +29,6 @@
   align-items: center;
   font-size: 0.875rem;
 }
-.fit svg {
-  flex-shrink: 0;
-}
 .name {
   font-weight: 750;
   font-size: clamp(1.125rem, 2.4vw, 1.25rem);
@@ -44,26 +37,22 @@
 }
 .details {
   margin-top: auto;
-  padding-top: 14px;
+  padding-top: 10px;
   border-top: 1px solid var(--mantine-color-default-border);
 }
 .actions {
-  display: grid;
-  grid-template-columns: 1fr;
+  display: flex;
+  flex-wrap: wrap;
   gap: 8px;
+  margin-top: 4px;
 }
-.actions button,
-.actions a {
+.actions > * {
+  flex: 1 0 8.5rem;
   padding-inline: 6px;
   font-size: 0.9375rem;
 }
 .comparison {
   overflow-wrap: anywhere;
-}
-.difference {
-  background: var(--app-tint);
-  border-radius: 14px;
-  padding: 16px;
 }
 .pair {
   display: grid;
@@ -82,9 +71,4 @@
   line-height: 1.5;
   padding-block: 10px;
   color: var(--app-accent);
-}
-@container (min-width:311px) {
-  .actions {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
