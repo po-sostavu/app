@@ -12,6 +12,7 @@ const (
 	Uncertain           Problem = "unknown_outcome"
 	NoChecks            Problem = "limit_exhausted"
 	ChecksRemaining     Problem = "balance_remaining"
+	BalanceFull         Problem = "balance_full"
 	ReservationLifetime         = 2 * time.Minute
 )
 
@@ -35,12 +36,13 @@ const (
 // Operation identifies one attempt within the guest's request key.
 // The time distinguishes an expired attempt from a later reuse of that key.
 type Operation struct {
-	Kind        Kind
-	Fingerprint [32]byte
-	Started     time.Time
-	State       State
-	Failure     Problem
-	Debit       Debit
+	Kind          Kind
+	Fingerprint   [32]byte
+	Started       time.Time
+	State         State
+	Failure       Problem
+	Debit         Debit
+	AfterPurchase Balance
 }
 
 func (op Operation) At(now time.Time) Operation {
@@ -124,16 +126,31 @@ func (a Account) Settle(permit Operation, failure Problem) (Posting, error) {
 	return Posting{Operation: op, Balance: next}, nil
 }
 
-func (a Account) Buy(offer Pack, fingerprint [32]byte) (Posting, error) {
+func (a Account) Buy(offer Pack, fingerprint [32]byte, mode PurchaseMode) (Posting, error) {
 	if a.exists {
-		return a.replay(Activate, fingerprint)
+		posted, err := a.replay(Activate, fingerprint)
+		if err != nil || posted.Operation.State != Completed {
+			return posted, err
+		}
+		posted.Balance = posted.Operation.AfterPurchase
+		if posted.Balance.Month.IsZero() {
+			// Older purchases always started from an empty account.
+			posted.Balance = Balance{Month: Balance{}.At(a.prior.Started).Month, Paid: offer.Checks}
+		}
+		return posted, nil
 	}
 	op := Operation{Kind: Activate, Fingerprint: fingerprint, Started: a.now, State: Completed}
-	b, err := a.balance.Purchase(offer)
-	if err == ErrRemaining {
+	if mode == LegacyActivation && !a.balance.Empty() {
 		op.State, op.Failure = Failed, ChecksRemaining
+		return Posting{Operation: op, Balance: a.balance}, nil
+	}
+	b, err := a.balance.Purchase(offer)
+	if err == BalanceFull {
+		op.State, op.Failure = Failed, BalanceFull
 	} else if err != nil {
 		return Posting{}, err
+	} else {
+		op.AfterPurchase = b
 	}
 	return Posting{Operation: op, Balance: b}, nil
 }

@@ -144,6 +144,8 @@ func problem(c *fiber.Ctx, err error) error {
 		status, message = 401, "Откройте гостевую сессию"
 	case command.ErrInvalidKey:
 		status, message = 400, "Нужен корректный ключ операции"
+	case command.ErrBalanceFull:
+		message = "Весь пакет не поместится на счёте. Выберите меньший пакет или используйте часть проверок"
 	case command.ErrRemaining:
 		message = "Сначала используйте оставшиеся проверки"
 	case command.ErrKeyConflict:
