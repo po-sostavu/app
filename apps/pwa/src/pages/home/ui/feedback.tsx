@@ -8,7 +8,19 @@ import { explanation, newAttempt } from '../model/errors';
 import styles from './home-page.module.css';
 
 export function Feedback({ online }: { online: boolean }) {
-  const { busy, sending, photo, code, ticket, forget, retry } = useCheck();
+  const {
+    busy,
+    sending,
+    photo,
+    code,
+    ticket,
+    forget,
+    retry,
+    recalculating,
+    canReassess,
+    reassess,
+    outdated,
+  } = useCheck();
   const region = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (busy || code) region.current?.scrollIntoView({ block: 'nearest' });
@@ -17,15 +29,28 @@ export function Feedback({ online }: { online: boolean }) {
   const reshoot =
     code === 'invalid_photo' || code === 'unreadable_label' || code === 'payload_too_large';
   if (!busy && !code) return null;
+  const newAssessment =
+    code &&
+    canReassess &&
+    recalculating &&
+    ['analysis_invalid', 'capacity_full', 'provider_unavailable', 'changed'].includes(code);
   return (
     <div ref={region} className={styles.feedback}>
       {busy ? (
         <Group role="status" wrap="nowrap">
           <Loader size="sm" />
           <div>
-            <Text fw={700}>{sending ? 'Отправляем фото…' : 'Проверяем состав…'}</Text>
+            <Text fw={700}>
+              {recalculating
+                ? 'Обновляем оценку…'
+                : sending
+                  ? 'Отправляем фото…'
+                  : 'Проверяем состав…'}
+            </Text>
             <Text size="sm" c="dimmed">
-              Это может занять до двух минут. Можно перейти в профиль и вернуться.
+              {recalculating
+                ? 'Используем готовый разбор. Проверку не спишем.'
+                : 'Это может занять до двух минут. Можно перейти в профиль и вернуться.'}
             </Text>
           </div>
         </Group>
@@ -45,16 +70,26 @@ export function Feedback({ online }: { online: boolean }) {
                 !reshoot &&
                 code !== 'unknown_outcome' && (
                   <Text size="sm">
-                    Сначала проверим статус. Повторно отправим фото с тем же ключом, только если
-                    запрос не дошёл.
+                    Сначала проверим статус. Повторно отправим фото, только если первый запрос не
+                    дошёл.
                   </Text>
                 )}
-              {ticket && !photo && (reshoot || code === 'limit_exhausted') && (
+              {ticket && !photo && reshoot && (
                 <Button size="sm" onClick={forget}>
                   К новой проверке
                 </Button>
               )}
-              {!reshoot && code !== 'limit_exhausted' && (
+              {newAssessment && (
+                <>
+                  <Text size="sm">
+                    При повторе OpenAI получит составы и актуальные предпочтения.
+                  </Text>
+                  <Button size="sm" onClick={() => reassess()} disabled={!online}>
+                    Пересчитать ещё раз
+                  </Button>
+                </>
+              )}
+              {!reshoot && (
                 <Group gap="sm">
                   {newAttempt(code) && ticket ? (
                     <Button size="sm" onClick={forget} variant="default">
@@ -62,12 +97,15 @@ export function Feedback({ online }: { online: boolean }) {
                     </Button>
                   ) : (
                     <Button size="sm" onClick={retry} disabled={!online}>
-                      {ticket?.accepted || (ticket && !photo) || code === 'unknown_outcome'
+                      {ticket?.accepted ||
+                      outdated ||
+                      (ticket && !photo && !recalculating) ||
+                      code === 'unknown_outcome'
                         ? 'Проверить статус'
                         : 'Повторить'}
                     </Button>
                   )}
-                  {ticket && !photo && !newAttempt(code) && (
+                  {ticket && (!photo || outdated) && !newAttempt(code) && (
                     <Button size="sm" variant="subtle" onClick={forget}>
                       К новой проверке
                     </Button>

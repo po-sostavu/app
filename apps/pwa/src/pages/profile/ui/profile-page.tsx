@@ -13,8 +13,11 @@ import {
   Textarea,
   Title,
 } from '@mantine/core';
+import { useNetwork } from '@mantine/hooks';
 import { IconCheck, IconDeviceMobile, IconScan, IconTrash } from '@tabler/icons-react';
-import { Link } from 'react-router';
+import { Link, useNavigate } from 'react-router';
+
+import { useCheck } from '@/features/check';
 
 import {
   ProfileConflict,
@@ -36,6 +39,9 @@ function currentValues(profile: Profile | null): Draft {
 
 export function ProfilePage() {
   const { data: profile, isPending, isError, refetch, changeProfile } = useProfile();
+  const { canReassess, reassess, forget } = useCheck();
+  const { online } = useNetwork();
+  const navigate = useNavigate();
   const [draft, setDraft] = useState<Draft | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -63,6 +69,7 @@ export function ProfilePage() {
     profile.preferences !== values.preferences.trim() ||
     profile.budget !== values.budget;
 
+  const updateResult = !!profile && changed && !stale && canReassess;
   function edit(value: Partial<Draft>) {
     setDraft({ ...values, ...value });
     setFailure('');
@@ -80,7 +87,13 @@ export function ProfilePage() {
     setNotice('');
     setBusy(true);
     try {
-      await changeProfile(values.revision, remove ? null : values);
+      const stored = await changeProfile(values.revision, remove ? null : values);
+      if (remove) forget();
+      if (stored && online && updateResult) {
+        reassess(stored.revision);
+        void navigate('/');
+        return;
+      }
       setDraft(null);
       setChecked(false);
       setNotice(remove ? 'Профиль удалён' : 'Профиль сохранён');
@@ -201,6 +214,13 @@ export function ProfilePage() {
                 <Text fw={600}>{notice}</Text>
               </Group>
             )}
+            {updateResult && (
+              <Text c="dimmed" size="sm">
+                {online
+                  ? 'Бесплатно обновим оценку и подбор. OpenAI получит новые предпочтения и составы шампуней. Фото не отправляем.'
+                  : 'Профиль сохранится без сети. Обновить оценку бесплатно можно будет на экране анализа, когда появится интернет.'}
+              </Text>
+            )}
             {profile && !changed && !stale ? (
               <Button
                 component={Link}
@@ -211,7 +231,11 @@ export function ProfilePage() {
               </Button>
             ) : (
               <Button type="submit" disabled={stale || busy} loading={busy && !confirming}>
-                {profile ? 'Сохранить изменения' : 'Сохранить профиль'}
+                {online && updateResult
+                  ? 'Сохранить и пересчитать'
+                  : profile
+                    ? 'Сохранить изменения'
+                    : 'Сохранить профиль'}
               </Button>
             )}
           </Stack>

@@ -9,7 +9,7 @@
   letter-spacing: -0.035em;
 }
 .card {
-  background: light-dark(white, var(--mantine-color-dark-7));
+  background: var(--app-surface);
   padding: clamp(16px, 4vw, 28px);
   border-radius: 20px;
 }

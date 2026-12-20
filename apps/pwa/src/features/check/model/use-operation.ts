@@ -12,6 +12,7 @@ import { collect, transmit } from './operation';
 import { keepTicket, restoreTicket } from './session';
 import { expired } from './ticket';
 import type { Ticket } from './ticket';
+import { balanceKey, refreshBalance, useAllowance } from './use-allowance';
 
 export type LabelPhoto = Readonly<{ blob: Blob; width: number; height: number }>;
 type Attempt = { ticket: Ticket; repeat: boolean; signal: AbortSignal };
@@ -42,29 +43,36 @@ export function useOperation() {
     retry: false,
     gcTime: 0,
     mutationFn: async ({ ticket: next, repeat, signal }: Attempt) => {
-      if (!photo) throw new Failure('invalid_photo');
+      if (!photo && !next.source) throw new Failure('invalid_photo');
       if (!navigator.onLine) throw new Failure('offline');
-      if (!repeat) {
+      if (!repeat && !next.source) {
         const balance = await ensureGuest(signal);
+        client.setQueryData(balanceKey, balance);
         if (!balance.free && !balance.demo) throw new Failure('limit_exhausted');
       }
       const current = await accessProfile();
       if (!current || current.revision !== next.revision) throw new Failure('changed');
       if (signal.aborted) throw new Failure('cancelled');
       remember(next);
-      if (!repeat) record({ kind: 'photo_submitted' });
-      const result = await transmit(next, repeat, signal, api, (key) =>
-        api.check(
-          { preferences: current.preferences, budget: current.budget, photo: photo.blob },
-          key,
-          signal,
-        ),
-      );
+      const values = { preferences: current.preferences, budget: current.budget };
+      if (!repeat && !next.source) record({ kind: 'photo_submitted' });
+      const result = await transmit(next, repeat, signal, api, (key) => {
+        if (next.source) return api.recalculate(values, next.source, key, signal);
+        if (!photo) throw new Failure('invalid_photo');
+        return api.check({ ...values, photo: photo.blob }, key, signal);
+      });
       if (signal.aborted) return;
-      if (result) client.setQueryData(resultKey(next.key), result);
+      if (result) {
+        client.setQueryData(resultKey(next.key), result);
+        refreshBalance(client);
+      }
       remember({ ...next, accepted: true });
     },
-    onError: report,
+    onError: (e) => {
+      report(e);
+      if (['limit_exhausted', 'session_required'].includes(codeOf(e)))
+        void client.invalidateQueries({ queryKey: balanceKey });
+    },
   });
   const status = useQuery({
     queryKey: resultKey(ticket?.key),
@@ -79,7 +87,9 @@ export function useOperation() {
       if (!ticket || expired(ticket)) throw new Failure('result_not_found');
       if (!navigator.onLine) throw new Failure('offline');
       try {
-        return await collect(api, ticket, signal);
+        const result = await collect(api, ticket, signal);
+        if (!signal.aborted) refreshBalance(client);
+        return result;
       } catch (error) {
         report(error);
         throw error;
@@ -96,6 +106,17 @@ export function useOperation() {
     client.removeQueries({ queryKey: ['check'] });
   }, [client, remember, resetPost]);
 
+  const allowance = useAllowance(() => {
+    if (ticket) forget();
+  });
+  useEffect(() => {
+    if (!ticket) return;
+    const timeout = setTimeout(
+      () => void client.invalidateQueries({ queryKey: resultKey(ticket.key) }),
+      Math.max(0, ticket.started + 86400000 - Date.now()),
+    );
+    return () => clearTimeout(timeout);
+  }, [ticket, client]);
   useEffect(() => () => active.current?.abort(), []);
   useEffect(() => {
     if (profile === null) {
@@ -115,7 +136,9 @@ export function useOperation() {
   const problem = post.error ?? status.error;
   const code = problem ? codeOf(problem) : null;
   const outdated = Boolean(ticket && profile && profile.revision !== ticket.revision);
-  const result = profile && ticket && !outdated ? status.data : undefined;
+  const valid = !!ticket && !expired(ticket) && !!profile;
+  const result = valid && !outdated && !code ? status.data : undefined;
+  const source = valid ? (status.data ? ticket.key : ticket.source) : undefined;
 
   function choose(value: LabelPhoto | null) {
     if (busy) return;
@@ -123,17 +146,19 @@ export function useOperation() {
     setPhoto(value);
   }
 
-  function submit(repeat = false) {
-    if (!profile || !photo || busy || active.current) return;
+  function submit(repeat = false, revision = profile?.revision, from?: string) {
+    if (!profile || !revision || (!photo && !from && !ticket?.source) || busy || active.current)
+      return;
     const next = repeat
       ? ticket
       : {
           key: crypto.randomUUID(),
-          revision: profile.revision,
+          revision,
           started: Date.now(),
           accepted: false,
+          source: from,
         };
-    if (!next || next.revision !== profile.revision) return;
+    if (!next || next.revision !== revision) return;
     const controller = new AbortController();
     active.current = controller;
     const timer = setTimeout(() => controller.abort(), 90000);
@@ -154,7 +179,7 @@ export function useOperation() {
       return;
     }
     if (busy || active.current) return;
-    if (!ticket.accepted && photo && !outdated && !expired(ticket)) submit(true);
+    if (!ticket.accepted && (photo || ticket.source) && !outdated && !expired(ticket)) submit(true);
     else if (post.isError) post.reset();
     else void status.refetch();
   }
@@ -168,6 +193,12 @@ export function useOperation() {
     outdated,
     busy,
     sending: post.isPending,
+    recalculating: !!ticket?.source,
+    canReassess: !!source && !busy,
+    reassess: (revision?: string) => {
+      if (source) submit(false, revision, source);
+    },
+    allowance,
     submit: () => submit(),
     retry,
     forget,

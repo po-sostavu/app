@@ -16,7 +16,8 @@ function subscribeOnline(listener: () => void) {
 }
 
 export function PwaStatus() {
-  const { busy, photo } = useCheck();
+  const { busy: checking, photo, allowance } = useCheck();
+  const busy = checking || allowance.claiming;
   const online = useSyncExternalStore(
     subscribeOnline,
     () => navigator.onLine,
@@ -41,7 +42,7 @@ export function PwaStatus() {
       {needRefresh && (
         <Alert color="eco" title="Доступна новая версия" icon={<IconRefresh size={20} />}>
           {busy
-            ? 'Обновить приложение можно после завершения проверки.'
+            ? 'Обновить приложение можно после завершения операции.'
             : photo
               ? 'При обновлении выбранное фото будет удалено.'
               : 'Обновление перезагрузит приложение.'}

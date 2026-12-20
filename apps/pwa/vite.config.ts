@@ -25,7 +25,18 @@ export default defineConfig(({ mode, command }) => {
   ].join('; ');
 
   return {
-    build: { assetsInlineLimit: 0 },
+    build: {
+      assetsInlineLimit: 0,
+      rolldownOptions: {
+        output: {
+          codeSplitting: {
+            groups: [
+              { name: 'react', test: /[/\\]node_modules[/\\](?:react|react-dom|scheduler)[/\\]/ },
+            ],
+          },
+        },
+      },
+    },
     envPrefix: [],
     define: { 'import.meta.env.VITE_API_BASE_URL': JSON.stringify(env.apiBaseUrl) },
     resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
@@ -76,7 +87,7 @@ export default defineConfig(({ mode, command }) => {
           globPatterns: ['**/*.{js,css,html,woff2}'],
           cleanupOutdatedCaches: true,
           navigateFallback: 'index.html',
-          navigateFallbackAllowlist: [/^\/(?:profile\/?)?(?:\?.*)?$/],
+          navigateFallbackAllowlist: [/^\/(?:(?:profile|limits)\/?)?(?:\?.*)?$/],
           navigateFallbackDenylist: [/^\/api(?:\/|\?|$)/],
           runtimeCaching: [],
         },

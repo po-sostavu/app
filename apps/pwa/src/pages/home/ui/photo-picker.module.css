@@ -63,9 +63,12 @@
 }
 .actions button {
   padding-inline: 6px;
-  font-size: 0.94rem;
+  font-size: 0.9375rem;
 }
-@media (max-width: 25.75em) {
+.actions button :global(.mantine-Button-section) {
+  margin-inline-end: 7px;
+}
+@media (max-width: 24.2em) {
   .actions {
     grid-template-columns: 1fr;
   }

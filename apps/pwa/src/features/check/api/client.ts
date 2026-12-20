@@ -106,12 +106,14 @@ export function apiClient(base: string, transport: typeof fetch = fetch) {
     return data;
   }
 
-  async function open(signal: AbortSignal) {
+  async function open(signal: AbortSignal, onMissing?: () => void) {
     try {
       return await balance(signal);
     } catch (e) {
       if (codeOf(e) !== 'session_required') throw e;
     }
+    if (signal.aborted) throw new Failure('cancelled');
+    onMissing?.();
     const { status, data } = await request('/session', 'POST', signal);
     if (status !== 200 || !isBalance(data)) throw new Failure('unconfirmed');
     try {
@@ -137,6 +139,18 @@ export function apiClient(base: string, transport: typeof fetch = fetch) {
   return {
     balance,
     open,
+    async pack(key: string, signal: AbortSignal) {
+      const { status, data } = await request('/demo-packs', 'POST', signal, undefined, key);
+      if (status !== 200 || !isBalance(data)) throw new Failure('unconfirmed');
+    },
+    recalculate(input: Input, source: string, key: string, signal: AbortSignal) {
+      const body = JSON.stringify({
+        source_key: source,
+        preferences: input.preferences,
+        budget: input.budget,
+      });
+      return readReply(request('/recalculations', 'POST', signal, body, key));
+    },
     check(input: Upload, key: string, signal: AbortSignal) {
       const form = new FormData();
       form.set('photo', input.photo, 'label.jpg');
