@@ -110,7 +110,7 @@ export function HomePage() {
                 Заполнить профиль
               </Button>
             )}
-            {showPicker && !busy && <Disclosure />}
+            {photo && !busy && (!ticket || limitError) && <Disclosure />}
             {!busy &&
               (allowance.exhausted || (limitError && !allowance.balance)) &&
               (showPicker || limitError) && (
