@@ -17,6 +17,11 @@ export function compareNames(original: string[], alternative: string[]) {
   return { shared: select(a, b, true), original: select(a, b), alternative: select(b, a) };
 }
 
+export function unitPriceText(price: number, volume: number) {
+  const unit = Math.round((price * 100) / volume);
+  return '≈ ' + unit.toLocaleString('ru-RU') + ' ₽ за 100 мл';
+}
+
 export function priceText({
   price_rub,
   price_verified,

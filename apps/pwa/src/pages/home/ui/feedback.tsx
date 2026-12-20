@@ -75,8 +75,7 @@ export function Feedback({ online }: { online: boolean }) {
                 !reshoot &&
                 code !== 'unknown_outcome' && (
                   <Text size="sm">
-                    Сначала проверим статус. Повторно отправим фото, только если первый запрос не
-                    дошёл.
+                    Сначала проверим статус. Отправим фото ещё раз, только если оно не дошло.
                   </Text>
                 )}
               {ticket && !photo && reshoot && (
@@ -87,7 +86,7 @@ export function Feedback({ online }: { online: boolean }) {
               {newAssessment && (
                 <>
                   <Text size="sm">
-                    При повторе OpenAI получит составы и актуальные предпочтения.
+                    При повторе передадим внешнему сервису составы и ваши пожелания.
                   </Text>
                   <Button size="sm" onClick={() => reassess()} disabled={!online}>
                     Пересчитать ещё раз

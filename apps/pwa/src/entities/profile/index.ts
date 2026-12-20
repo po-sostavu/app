@@ -1,6 +1,8 @@
 export {
   budgetLabel,
   budgetOptions,
+  categoryLabels,
+  sameBudget,
   maxPreferences,
   preferencesError,
   ProfileConflict,

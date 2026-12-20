@@ -47,7 +47,9 @@ type Started struct{}
 type Finished struct{ Outcome Outcome }
 type Cache struct{ Hit bool }
 type Debit struct{ Demo bool }
-type Activated struct{}
+
+// Activated reports a simulated credit, never revenue.
+type Activated struct{ Checks int }
 
 type Resources struct {
 	Stage             Stage
@@ -63,9 +65,11 @@ func (Started) valid(op Operation) bool { return op != Activate }
 func (f Finished) valid(op Operation) bool {
 	return f.Outcome >= Success && f.Outcome <= UnknownOutcome && (op != Activate || f.Outcome != Success)
 }
-func (Cache) valid(op Operation) bool     { return op != Activate }
-func (Debit) valid(op Operation) bool     { return op == Check }
-func (Activated) valid(op Operation) bool { return op == Activate }
+func (Cache) valid(op Operation) bool { return op != Activate }
+func (Debit) valid(op Operation) bool { return op == Check }
+func (a Activated) valid(op Operation) bool {
+	return op == Activate && (a.Checks == 5 || a.Checks == 10 || a.Checks == 20)
+}
 func (r Resources) valid(op Operation) bool {
 	if op == Activate || r.Stage < OCR || r.Stage > Personal || op == Recalculate && r.Stage != Personal {
 		return false

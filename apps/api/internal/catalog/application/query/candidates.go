@@ -13,9 +13,14 @@ type Candidate struct {
 	Components []string
 }
 
+type eligible struct {
+	Card
+	placement
+}
+
 type Selection struct {
 	original []string
-	allowed  map[int]Card
+	allowed  map[int]eligible
 }
 
 // An explicit list may name both SLS and SLES without excluding every sulfate.
@@ -61,17 +66,23 @@ func Absence(names []string, fact string) bool {
 	}
 }
 
-// Select limits the set the evaluator may refer to. Zero means no price ceiling.
-func Select(cards []Card, original []string, preferences string, budget int) Selection {
-	set := Selection{original: slices.Clone(original), allowed: make(map[int]Card)}
+func listed(c Card) bool {
+	return (c.Stock == InStock || c.Stock == Unknown) && len(c.Components) > 0 && c.URL != ""
+}
+
+// Select limits the set the evaluator may refer to.
+func Select(cards []Card, original []string, preferences string, budget Budget) Selection {
+	set := Selection{original: slices.Clone(original), allowed: make(map[int]eligible)}
 	if len(original) == 0 {
 		return set
 	}
+	bands := priceCategories(cards)
 	for _, card := range cards {
-		if card.Stock != InStock && card.Stock != Unknown || len(card.Components) == 0 || card.URL == "" {
+		if !listed(card) {
 			continue
 		}
-		if budget != 0 && (card.PriceRUB == nil || *card.PriceRUB > budget) {
+		place, ok := budget.place(card, bands[card.ID])
+		if !ok {
 			continue
 		}
 		if slices.EqualFunc(original, card.Components, func(a, b string) bool { return labelKey(a) == labelKey(b) }) {
@@ -80,7 +91,7 @@ func Select(cards []Card, original []string, preferences string, budget int) Sel
 		if Conflict(card.Components, preferences) != "" {
 			continue
 		}
-		set.allowed[card.ID] = card
+		set.allowed[card.ID] = eligible{card, place}
 	}
 	return set
 }

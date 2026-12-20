@@ -11,9 +11,11 @@ import {
 
 import type { Alternative, Result } from '@/features/check';
 
+import { categoryLabels } from '@/entities/profile';
+
 import { record } from '@/shared/analytics';
 
-import { compareNames, priceText } from '../model/comparison';
+import { compareNames, priceText, unitPriceText } from '../model/comparison';
 import styles from './alternatives.module.css';
 import home from './home-page.module.css';
 
@@ -43,8 +45,21 @@ function StoreLink({ item, position }: { item: Alternative; position: number }) 
 function Details({ item }: { item: Alternative }) {
   return (
     <Stack gap="xs" className={styles.details}>
+      {item.price_category && (
+        <Text fw={650} size="sm">
+          {item.adjacent_category ? 'Соседняя категория' : 'Ценовая категория'} ·{' '}
+          {categoryLabels[item.price_category]}
+        </Text>
+      )}
       <Group gap="sm" justify="space-between">
-        <Text fw={760}>{priceText(item)}</Text>
+        <div>
+          <Text fw={760}>{priceText(item)}</Text>
+          {item.price_rub !== null && (
+            <Text c="dimmed" size="sm">
+              {unitPriceText(item.price_rub, item.volume_ml)}
+            </Text>
+          )}
+        </div>
         <Text size="sm" c="dimmed">
           {item.volume_ml} мл
         </Text>
@@ -205,8 +220,8 @@ export function Alternatives({ result, heading }: Props) {
       ) : (
         <>
           <Text c="dimmed">
-            Варианты из демонстрационного каталога с учётом вашего бюджета. Перед выбором проверьте
-            состав, цену и наличие в магазине.
+            Категории сравниваем по цене за одинаковый объём. На карточке указана цена флакона.
+            Перед покупкой уточните состав, цену и наличие в магазине.
           </Text>
           <div className={styles.cards}>
             {alternatives.map((item, index) => (
@@ -246,7 +261,7 @@ export function Alternatives({ result, heading }: Props) {
         opened={!!choice}
         onClose={() => setSelected(null)}
         title="Сравнение шампуней"
-        size={830}
+        size={680}
         closeButtonProps={{ 'aria-label': 'Закрыть сравнение' }}
         xOffset={10}
         yOffset={16}

@@ -27,9 +27,6 @@
   border-radius: inherit;
   background: var(--app-accent);
 }
-.counter + .counter .track div {
-  background: light-dark(#b96d22, var(--app-highlight));
-}
 .link {
   color: var(--app-accent);
   display: flex;

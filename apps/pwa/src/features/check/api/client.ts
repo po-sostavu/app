@@ -1,7 +1,9 @@
-import { isBalance, isResult, object } from '../model/contract';
+import type { PriceCategory } from '@/shared/api';
+
+import { isResult, object, readBalance } from '../model/contract';
 import type { Balance, Result } from '../model/contract';
 
-export type Input = { preferences: string; budget: number };
+export type Input = { preferences: string; budget: readonly PriceCategory[] };
 export type Upload = Input & { photo: Blob };
 export type Reply = Result | null;
 
@@ -12,6 +14,7 @@ const problems = [
   'origin_denied',
   'key_conflict',
   'balance_remaining',
+  'invalid_pack',
   'invalid_profile',
   'in_progress',
   'operation_busy',
@@ -103,8 +106,9 @@ export function apiClient(base: string, transport: typeof fetch = fetch) {
 
   async function balance(signal: AbortSignal): Promise<Balance> {
     const { status, data } = await request('/limits', 'GET', signal);
-    if (status !== 200 || !isBalance(data)) throw new Failure('unconfirmed');
-    return data;
+    const current = readBalance(data);
+    if (status !== 200 || !current) throw new Failure('unconfirmed');
+    return current;
   }
 
   async function open(signal: AbortSignal, onMissing?: () => void) {
@@ -116,7 +120,7 @@ export function apiClient(base: string, transport: typeof fetch = fetch) {
     if (signal.aborted) throw new Failure('cancelled');
     onMissing?.();
     const { status, data } = await request('/session', 'POST', signal);
-    if (status !== 200 || !isBalance(data)) throw new Failure('unconfirmed');
+    if (status !== 200 || !readBalance(data)) throw new Failure('unconfirmed');
     try {
       return await balance(signal);
     } catch (e) {
@@ -140,15 +144,21 @@ export function apiClient(base: string, transport: typeof fetch = fetch) {
   return {
     balance,
     open,
-    async pack(key: string, signal: AbortSignal) {
-      const { status, data } = await request('/demo-packs', 'POST', signal, undefined, key);
-      if (status !== 200 || !isBalance(data)) throw new Failure('unconfirmed');
+    async pack(key: string, offerID: string, signal: AbortSignal) {
+      const { status, data } = await request(
+        '/packs',
+        'POST',
+        signal,
+        JSON.stringify({ offer_id: offerID }),
+        key,
+      );
+      if (status !== 200 || !readBalance(data)) throw new Failure('unconfirmed');
     },
     recalculate(input: Input, source: string, key: string, signal: AbortSignal) {
       const body = JSON.stringify({
         source_key: source,
         preferences: input.preferences,
-        budget: input.budget,
+        price_categories: input.budget,
       });
       return readReply(request('/recalculations', 'POST', signal, body, key));
     },
@@ -156,7 +166,7 @@ export function apiClient(base: string, transport: typeof fetch = fetch) {
       const form = new FormData();
       form.set('photo', input.photo, 'label.jpg');
       form.set('preferences', input.preferences);
-      form.set('budget', String(input.budget));
+      form.set('price_categories', JSON.stringify(input.budget));
       return readReply(request('/checks', 'POST', signal, form, key));
     },
     status(key: string, signal: AbortSignal) {

@@ -18,27 +18,12 @@
   line-height: 1.35;
   letter-spacing: -0.025em;
 }
-.rules,
-.pack {
+.rules {
   padding: clamp(16px, 4vw, 24px);
   border-radius: 20px;
   background: var(--app-surface);
 }
-.pack {
-  background: var(--app-tint);
-  border-color: transparent;
-}
 .icon {
   color: var(--app-accent);
   flex-shrink: 0;
-}
-@media (min-width: 62em) {
-  .layout {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: 32px;
-  }
-  .rules,
-  .pack {
-    padding: 26px;
-  }
 }

@@ -36,6 +36,8 @@ type Alternative struct {
 	CheckedOn     string      `json:"checked_on"`
 	Price         *int        `json:"price_rub"`
 	PriceVerified bool        `json:"price_verified"`
+	Category      string      `json:"price_category,omitempty"`
+	Adjacent      bool        `json:"adjacent_category,omitzero"`
 	Indexed       bool        `json:"indexed"`
 	Stock         query.Stock `json:"stock"`
 	Components    []string    `json:"components"`
@@ -66,6 +68,7 @@ func snapshot(label domain.Label, report Comparison) (Document, error) {
 			ID: x.ID, Title: x.Title, Volume: x.VolumeML, Shop: x.Shop, URL: x.URL, CheckedOn: x.CheckedOn,
 			Price: x.PriceRUB, PriceVerified: x.PriceVerified, Indexed: x.Indexed, Stock: x.Stock, Components: x.Components,
 			Fit: item.Fit, Reason: item.Reason, Fact: item.Fact,
+			Category: domain.PriceCategory(item.Category), Adjacent: item.Adjacent,
 		})
 	}
 	b, err := json.Marshal(result)

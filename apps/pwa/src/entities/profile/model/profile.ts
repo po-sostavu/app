@@ -1,16 +1,48 @@
-export const budgetOptions = [500, 1000, 2000, 5000, 0] as const;
-export type Budget = (typeof budgetOptions)[number];
+import { isPriceCategory, priceCategoryCodes } from '@/shared/api';
+import type { PriceCategory } from '@/shared/api';
+
+export const budgetOptions = priceCategoryCodes;
+export type Budget = readonly PriceCategory[];
 export type Preferences = { preferences: string; budget: Budget };
 export type Profile = Preferences & { revision: string };
 
 export const maxPreferences = 500;
 
-export function isBudget(value: unknown): value is Budget {
-  return budgetOptions.some((option) => option === value);
+export const categoryLabels: Record<PriceCategory, string> = {
+  affordable: 'Доступный',
+  midrange: 'Средний',
+  premium: 'Премиальный',
+  luxury: 'Люкс',
+};
+
+function readBudget(value: unknown): Budget {
+  // Before the first public version of profiles we stored a single ceiling.
+  switch (value) {
+    case 0:
+      return [];
+    case 500:
+    case 1000:
+      return ['affordable'];
+    case 2000:
+      return ['affordable', 'midrange'];
+    case 5000:
+      return ['affordable', 'midrange', 'premium'];
+  }
+  if (!Array.isArray(value) || value.length > budgetOptions.length || !value.every(isPriceCategory))
+    throw new Error('Invalid price categories');
+  const selected = budgetOptions.filter((option) => value.includes(option));
+  if (selected.length !== value.length) throw new Error('Invalid price categories');
+  return selected;
+}
+
+export function sameBudget(left: Budget, right: Budget): boolean {
+  return left.length === right.length && left.every((item) => right.includes(item));
 }
 
 export function budgetLabel(value: Budget): string {
-  return value === 0 ? 'Без ограничения' : `До ${value.toLocaleString('ru-RU')} ₽`;
+  return !value.length || value.length === budgetOptions.length
+    ? 'Все ценовые категории'
+    : value.map((option) => categoryLabels[option]).join(' · ');
 }
 
 export function preferencesError(text: string) {
@@ -29,14 +61,17 @@ export function profileFrom(value: unknown): Profile | null {
     typeof value.preferences !== 'string' ||
     preferencesError(value.preferences) ||
     !('budget' in value) ||
-    !isBudget(value.budget) ||
     !('revision' in value) ||
     typeof value.revision !== 'string' ||
     !value.revision
   ) {
     throw new Error('Invalid local profile');
   }
-  return { preferences: value.preferences, budget: value.budget, revision: value.revision };
+  return {
+    preferences: value.preferences,
+    budget: readBudget(value.budget),
+    revision: value.revision,
+  };
 }
 
 export class ProfileConflict extends Error {}
@@ -49,6 +84,6 @@ export function nextProfile(
   if ((stored?.revision ?? null) !== expected) throw new ProfileConflict();
   if (!next) return null;
   const preferences = next.preferences.trim();
-  if (stored?.preferences === preferences && stored.budget === next.budget) return stored;
+  if (stored?.preferences === preferences && sameBudget(stored.budget, next.budget)) return stored;
   return profileFrom({ preferences, budget: next.budget, revision: crypto.randomUUID() });
 }

@@ -13,7 +13,7 @@ function explain(error: Problem) {
   switch (error) {
     case 'cookie':
     case 'session_required':
-      return 'Для учёта проверок разрешите cookie для этого сайта.';
+      return 'Чтобы видеть остаток, разрешите браузеру сохранять данные сайта.';
     case 'unsupported':
       return 'Сервис пока не поддерживает учёт проверок.';
     case 'timeout':
@@ -23,7 +23,7 @@ function explain(error: Problem) {
   }
 }
 
-function Counter({ label, count, max }: { label: string; count: number; max: number }) {
+function Counter({ label, count, max }: { label: string; count: number; max?: number }) {
   return (
     <div className={styles.counter}>
       <Group justify="space-between" gap="xs">
@@ -31,12 +31,15 @@ function Counter({ label, count, max }: { label: string; count: number; max: num
           {label}
         </Text>
         <Text size="sm" c="dimmed">
-          <strong className={styles.number}>{count}</strong> из {max}
+          <strong className={styles.number}>{count}</strong>
+          {max ? ' из ' + max : ''}
         </Text>
       </Group>
-      <div aria-hidden="true" className={styles.track}>
-        <div style={{ width: `${(count / max) * 100}%` }} />
-      </div>
+      {max && (
+        <div aria-hidden="true" className={styles.track}>
+          <div style={{ width: `${(count / max) * 100}%` }} />
+        </div>
+      )}
     </div>
   );
 }
@@ -81,12 +84,12 @@ export function BalancePanel({ details = false }: { details?: boolean }) {
           {balance ? (
             <>
               <Counter count={balance.free} max={10} label="Бесплатные" />
-              <Counter count={balance.demo} max={20} label="Демопакет" />
+              <Counter count={balance.paid} label="Оплаченные" />
               <Text c="dimmed" size="sm">
                 {!online
                   ? 'Остаток на момент отключения. Сверим его при подключении.'
                   : exhausted
-                    ? 'Проверки закончились. Можно подключить демопакет без оплаты.'
+                    ? 'Проверки закончились. Выберите пакет или дождитесь обновления бесплатных проверок.'
                     : 'Обновление бесплатных проверок — ' +
                       reset.format(new Date(balance.reset_at)) +
                       ' в 00:00 по Москве.'}
@@ -122,7 +125,7 @@ export function BalancePanel({ details = false }: { details?: boolean }) {
           onClick={() => record({ kind: 'limits_opened' })}
           underline="never"
         >
-          {exhausted ? 'Получить 20 проверок' : 'Как работают лимиты'}{' '}
+          {exhausted ? 'Выбрать пакет' : 'Как работают лимиты'}{' '}
           <IconChevronRight size={19} aria-hidden="true" />
         </Anchor>
       )}

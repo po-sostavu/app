@@ -3,7 +3,6 @@ package command
 import (
 	"context"
 	"errors"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -59,7 +58,7 @@ func (j *Jobs) Submit(ctx context.Context, in Submission) (*Result, error) {
 			in.Photo.Clear()
 		}
 	}()
-	profile, err := domain.NewProfile(in.Profile.Preferences, in.Profile.Budget)
+	profile, err := in.Profile.Validated()
 	if err != nil {
 		return nil, err
 	}
@@ -79,7 +78,7 @@ func (j *Jobs) Submit(ctx context.Context, in Submission) (*Result, error) {
 	in.Key, in.Source = strings.Clone(in.Key), strings.Clone(in.Source)
 	profile.Preferences = strings.Clone(profile.Preferences)
 	in.Profile = profile
-	fingerprint := in.Session.Fingerprint([]byte(kind), []byte(profile.Preferences), []byte(strconv.Itoa(profile.Budget)), in.Digest[:], []byte(in.Source))
+	fingerprint := in.Session.Fingerprint([]byte(kind), []byte(profile.Preferences), []byte(profile.PriceKey()), in.Digest[:], []byte(in.Source))
 	permit, replay, err := j.ledger.Begin(ctx, Request{Session: in.Session, Key: in.Key, Kind: kind, Fingerprint: fingerprint})
 	if err != nil {
 		return nil, err
@@ -197,7 +196,7 @@ func (j *Jobs) confirmed(ctx context.Context, p Permit) bool {
 		return false
 	}
 	if e.Debit != "" {
-		tracking.Record(ctx, tracking.Debit{Demo: e.Debit == domain.Demo})
+		tracking.Record(ctx, tracking.Debit{Demo: e.Debit == domain.PackDebit})
 	}
 	return true
 }

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/po-sostavu/app/apps/api/internal/analysis/application/command"
@@ -35,9 +36,12 @@ func TestSessionBoundary(t *testing.T) {
 	RegisterGuest(app, command.Ledger{Store: ledgerdb.Ledger{DB: db, Timeout: cfg.Database.QueryTimeout}})
 	const origin = "https://guest.example"
 	var cookie *http.Cookie
-	call := func(method, path, from, key string, status int) balanceResponse {
+	call := func(method, path, from, key string, status int, payload ...string) balanceResponse {
 		t.Helper()
-		req := httptest.NewRequest(method, "/v1/"+path, nil)
+		req := httptest.NewRequest(method, "/v1/"+path, strings.NewReader(strings.Join(payload, "")))
+		if len(payload) > 0 {
+			req.Header.Set("Content-Type", "application/json")
+		}
 		req.Host = "guest.example"
 		if from != "" {
 			req.Header.Set("Origin", from)
@@ -80,7 +84,7 @@ func TestSessionBoundary(t *testing.T) {
 	call("POST", "session", "https://guest.example.invalid", "", 403)
 	call("POST", "session", "http://guest.example", "", 403)
 	b := call("POST", "session", origin, "", 200)
-	if cookie == nil || b.Free != 10 || b.Demo != 0 {
+	if cookie == nil || b.Free != 10 || b.Demo != 0 || b.Paid != 0 || len(b.Offers) != 3 || b.Offers[0].Payment != "test" || b.Offers[0].Checks != 5 || b.Offers[0].Price != 69 {
 		t.Fatal("session creation")
 	}
 	s, err := command.ParseSession(cookie.Value)
@@ -103,4 +107,22 @@ func TestSessionBoundary(t *testing.T) {
 	if got := call("GET", "limits", "", "", 200); got.Free != 0 || got.Demo != 20 {
 		t.Fatal("pack missing")
 	}
+	const third = "78820723-39d2-48aa-be3b-d0f31c4d55ec"
+	const choose = `{"offer_id":"checks-5-v1"}`
+	call("POST", "packs", origin, second, 200, `{"offer_id":"checks-20-v1"}`)
+	call("POST", "packs", origin, second, 409, choose)
+	call("POST", "packs", "https://other.example", third, 403, choose)
+	if _, err = db.Exec("UPDATE analysis_guest SET demo_remaining=0 WHERE guest_hash=$1", id[:]); err != nil {
+		t.Fatal(err)
+	}
+	for _, invalid := range []string{"", `null`, `{}`, `{"offer_id":"unknown"}`, `{"offer_id":"checks-5-v1","price_rub":1}`, `{"offer_id":"checks-5-v1","offer_id":"checks-5-v1"}`} {
+		call("POST", "packs", origin, third, 400, invalid)
+	}
+	for range 2 {
+		got := call("POST", "packs", origin, third, 200, choose)
+		if got.Paid != 5 || got.Demo != got.Paid || got.Free != 0 {
+			t.Fatal("wrong trial balance")
+		}
+	}
+	call("POST", "demo-packs", origin, third, 409)
 }

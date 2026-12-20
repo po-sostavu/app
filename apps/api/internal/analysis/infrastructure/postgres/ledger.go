@@ -26,7 +26,7 @@ func (l Ledger) Create(ctx context.Context, id command.Owner) (domain.Balance, e
   (guest_hash,free_month,free_remaining,demo_remaining)
   VALUES ($1,date_trunc('month',clock_timestamp() AT TIME ZONE 'Europe/Moscow')::date,$2,0)
   RETURNING free_month, free_remaining, demo_remaining`, id[:], domain.MonthlyChecks).
-		Scan(&b.Month, &b.Free, &b.Demo)
+		Scan(&b.Month, &b.Free, &b.Paid)
 	return b, err
 }
 
@@ -37,7 +37,7 @@ func (l Ledger) Balance(ctx context.Context, id command.Owner) (domain.Balance, 
 	var now time.Time
 	err := l.DB.QueryRowContext(ctx, `SELECT free_month, free_remaining, demo_remaining, statement_timestamp()
   FROM analysis_guest WHERE guest_hash=$1 AND created_at>statement_timestamp()-$2::interval`,
-		id[:], command.GuestLifetime).Scan(&b.Month, &b.Free, &b.Demo, &now)
+		id[:], command.GuestLifetime).Scan(&b.Month, &b.Free, &b.Paid, &now)
 	if errors.Is(err, sql.ErrNoRows) {
 		return b, command.ErrSession
 	}
@@ -115,7 +115,7 @@ func (l Ledger) updateOnce(ctx context.Context, id command.Owner, key string, fn
 	var created time.Time
 	err = tx.QueryRowContext(ctx, `SELECT free_month,free_remaining,demo_remaining,created_at
    FROM analysis_guest WHERE guest_hash=$1 FOR UPDATE`, id[:]).
-		Scan(&g.Balance.Month, &g.Balance.Free, &g.Balance.Demo, &created)
+		Scan(&g.Balance.Month, &g.Balance.Free, &g.Balance.Paid, &created)
 	if errors.Is(err, sql.ErrNoRows) {
 		return command.ErrSession
 	}
@@ -157,9 +157,9 @@ func (l Ledger) updateOnce(ctx context.Context, id command.Owner, key string, fn
 	if change == nil {
 		return tx.Commit()
 	}
-	if b := change.Balance; !stored.Month.Equal(b.Month) || stored.Free != b.Free || stored.Demo != b.Demo {
+	if b := change.Balance; !stored.Month.Equal(b.Month) || stored.Free != b.Free || stored.Paid != b.Paid {
 		_, err = tx.ExecContext(ctx, `UPDATE analysis_guest SET free_month=$2,free_remaining=$3,demo_remaining=$4 WHERE guest_hash=$1`,
-			id[:], b.Month, b.Free, b.Demo)
+			id[:], b.Month, b.Free, b.Paid)
 		if err != nil {
 			return err
 		}

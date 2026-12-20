@@ -1,7 +1,7 @@
 openapi: 3.1.1
 info:
   title: ПоСоставу API
-  version: 1.1.0
+  version: 1.3.0
   description: |
     Гостевой режим ПоСоставу. Продуктовые методы доступны в Go по /v1 и через шлюз по /api/v1.
     Изменяющие запросы выполняются из того же источника с X-PoSostavu. Защищённая cookie выдаётся сервером.
@@ -102,7 +102,7 @@ paths:
     get:
       tags: [Guest]
       operationId: getLimits
-      summary: Узнать оба остатка и время обновления по Москве
+      summary: Узнать остатки, дату обновления по Москве и доступные пакеты
       security:
         - GuestSession: []
       responses:
@@ -114,13 +114,56 @@ paths:
           $ref: '#/components/responses/Error'
         default:
           $ref: '#/components/responses/Error'
+  /v1/packs:
+    post:
+      tags: [Guest]
+      operationId: purchasePack
+      summary: Подтвердить покупку пакета в пробном режиме
+      description: |
+        Принимает только идентификатор предложения из GET /v1/limits, без реквизитов и списания денег.
+        Только при двух нулевых остатках. Сервер выбирает количество и стоимость по коду предложения.
+        В течение 24 часов повтор возвращает исход операции, в том числе исходные остатки при начислении.
+        Для текущего состояния используйте GET /v1/limits. Неизвестное предложение даёт 400 invalid_pack.
+        Конфликты 409 — balance_remaining и key_conflict.
+      security:
+        - GuestSession: []
+      parameters:
+        - $ref: '#/components/parameters/AppRequest'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [offer_id]
+              properties:
+                offer_id:
+                  $ref: '#/components/schemas/OfferID'
+      responses:
+        '200':
+          $ref: '#/components/responses/Balance'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/demo-packs:
     post:
       tags: [Guest]
       operationId: activateDemo
+      deprecated: true
       summary: Активировать 20 демонстрационных проверок без оплаты
       description: |
-        Без тела запроса. Доступно, когда оба остатка нулевые. Сначала расходуется месячный остаток.
+        Для старых клиентов. Без тела запроса, соответствует checks-20-v1. Доступно, когда оба остатка нулевые. Сначала расходуется месячный остаток.
         При смене месяца неиспользованные демопроверки сохраняются. После исчерпания можно активировать снова.
         В течение 24 часов повтор возвращает исход операции, в том числе исходные остатки при активации.
         Для текущего состояния используйте GET /v1/limits. Конфликты 409 — balance_remaining и key_conflict.
@@ -168,14 +211,26 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [photo, preferences, budget]
+              required: [photo, preferences]
+              oneOf:
+                - required: [price_categories]
+                - required: [budget]
               properties:
                 photo:
                   type: string
                   format: binary
                 preferences:
                   $ref: '#/components/schemas/Preferences'
+                price_categories:
+                  type: string
+                  description: Список ценовых категорий в формате JSON. Пустой список включает все категории
+                  maxLength: 256
+                  contentMediaType: application/json
+                  contentSchema:
+                    $ref: '#/components/schemas/PriceCategories'
+                  example: '["affordable","premium"]'
                 budget:
+                  deprecated: true
                   type: string
                   enum: ['0', '500', '1000', '2000', '5000']
             encoding:
@@ -227,13 +282,19 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [source_key, preferences, budget]
+              required: [source_key, preferences]
+              oneOf:
+                - required: [price_categories]
+                - required: [budget]
               properties:
                 source_key:
                   $ref: '#/components/schemas/OperationKey'
                 preferences:
                   $ref: '#/components/schemas/Preferences'
+                price_categories:
+                  $ref: '#/components/schemas/PriceCategories'
                 budget:
+                  deprecated: true
                   type: integer
                   enum: [0, 500, 1000, 2000, 5000]
       responses:
@@ -412,6 +473,16 @@ components:
     OperationKey:
       type: string
       pattern: '^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$'
+    PriceCategory:
+      type: string
+      enum: [affordable, midrange, premium, luxury]
+    PriceCategories:
+      type: array
+      description: Порядок не влияет на подбор. Пустой список и все четыре категории снимают ограничение
+      maxItems: 4
+      uniqueItems: true
+      items:
+        $ref: '#/components/schemas/PriceCategory'
     Preferences:
       type: string
       minLength: 1
@@ -455,6 +526,12 @@ components:
         checked_on: { type: string, format: date }
         price_rub: { type: [integer, 'null'], minimum: 1 }
         price_verified: { type: boolean }
+        price_category:
+          $ref: '#/components/schemas/PriceCategory'
+        adjacent_category:
+          type: boolean
+          description: Предложение из соседней категории с сильным совпадением по составу
+          default: false
         indexed:
           type: boolean
           description: Сведения доступны только в поисковой выдаче
@@ -513,16 +590,48 @@ components:
         incomplete:
           type: boolean
           description: Часть вариантов не проверена или каталог недоступен
+    OfferID:
+      type: string
+      enum: [checks-5-v1, checks-10-v1, checks-20-v1]
+    PackOffer:
+      type: object
+      additionalProperties: false
+      required: [id, checks, price_rub, payment]
+      properties:
+        id:
+          $ref: '#/components/schemas/OfferID'
+        checks:
+          type: integer
+          enum: [5, 10, 20]
+        price_rub:
+          type: integer
+          minimum: 1
+        payment:
+          type: string
+          const: test
+          description: Пробная оплата без списания денег и ввода реквизитов
     Balance:
       type: object
       additionalProperties: false
-      required: [free, demo, reset_at]
+      required: [free, paid, demo, reset_at, offers]
       properties:
         free:
           type: integer
           minimum: 0
           maximum: 10
+        paid:
+          type: integer
+          minimum: 0
+          maximum: 20
+          description: Остаток проверок после пробной оплаты
+        offers:
+          type: array
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/PackOffer'
         demo:
+          deprecated: true
+          description: Тот же остаток, что в paid. Значения не суммируются
           type: integer
           minimum: 0
           maximum: 20
@@ -556,6 +665,7 @@ components:
                 - session_required
                 - origin_denied
                 - balance_remaining
+                - invalid_pack
                 - invalid_profile
                 - operation_busy
                 - in_progress

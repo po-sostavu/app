@@ -163,7 +163,7 @@ func (l Ledger) finish(ctx context.Context, p Permit, state State, reason Proble
 		return &Change{Operation: next, Balance: b}, nil
 	})
 	if err == nil && debit != "" {
-		tracking.Record(ctx, tracking.Debit{Demo: debit == domain.Demo})
+		tracking.Record(ctx, tracking.Debit{Demo: debit == domain.PackDebit})
 	}
 	return err
 }

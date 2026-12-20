@@ -2,7 +2,7 @@ import { useState } from 'react';
 
 import { Anchor, Button, Paper, Stack, Text, Title } from '@mantine/core';
 import { useNetwork } from '@mantine/hooks';
-import { IconGift, IconRefresh, IconScan, IconShieldCheck } from '@tabler/icons-react';
+import { IconRefresh, IconScan, IconShieldCheck, IconShoppingBag } from '@tabler/icons-react';
 import { Link } from 'react-router';
 
 import { BalancePanel, useCheck } from '@/features/check';
@@ -22,9 +22,8 @@ function Disclosure() {
     <div className={styles.privacy}>
       <IconShieldCheck size={21} stroke={1.6} aria-hidden="true" />
       <Text size="sm" c="dimmed">
-        До отправки фото остаётся на устройстве. OpenAI получит снимок для распознавания, составы и
-        предпочтения для оценки. Бюджет учитываем сами. Для защиты от злоупотреблений сервис может
-        хранить данные до 30 дней.{' '}
+        Фото, составы и ваши пожелания обработает внешний сервис. Он может хранить эти данные до 30
+        дней.{' '}
         <Anchor
           href="https://developers.openai.com/api/docs/guides/your-data"
           target="_blank"
@@ -81,8 +80,7 @@ export function HomePage() {
                   Профиль изменился
                 </Title>
                 <Text>
-                  Обновите оценку по прежней этикетке. OpenAI получит новые предпочтения и составы
-                  шампуней. Фото не понадобится.
+                  Внешний сервис учтёт новые пожелания и составы шампуней. Фото не понадобится.
                 </Text>
                 <Button
                   onClick={() => reassess()}
@@ -117,12 +115,10 @@ export function HomePage() {
                 <Button
                   component={Link}
                   to="/limits"
-                  leftSection={<IconGift size={20} aria-hidden="true" />}
+                  leftSection={<IconShoppingBag size={20} aria-hidden="true" />}
                   onClick={() => record({ kind: 'limits_opened' })}
                 >
-                  {allowance.exhausted
-                    ? 'Проверки закончились. Получить 20 бесплатно'
-                    : 'Уточнить остаток'}
+                  {allowance.exhausted ? 'Проверки закончились. Выбрать пакет' : 'Уточнить остаток'}
                 </Button>
               )}
             {canSend && !allowance.exhausted && (

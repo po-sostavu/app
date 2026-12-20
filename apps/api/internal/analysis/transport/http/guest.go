@@ -1,7 +1,9 @@
 package analysishttp
 
 import (
+	"encoding/json/v2"
 	"errors"
+	"mime"
 	"net/url"
 	"strings"
 	"time"
@@ -15,14 +17,28 @@ import (
 
 const cookieName = "__Host-posostavu"
 
+type packOffer struct {
+	ID      string `json:"id"`
+	Checks  int    `json:"checks"`
+	Price   int    `json:"price_rub"`
+	Payment string `json:"payment"`
+}
+
 type balanceResponse struct {
-	Free    int       `json:"free"`
-	Demo    int       `json:"demo"`
-	ResetAt time.Time `json:"reset_at"`
+	Free    int         `json:"free"`
+	Paid    int         `json:"paid"`
+	Demo    int         `json:"demo"` // v1 clients read the same checks from this field.
+	ResetAt time.Time   `json:"reset_at"`
+	Offers  []packOffer `json:"offers"`
 }
 
 func balance(b domain.Balance) balanceResponse {
-	return balanceResponse{Free: b.Free, Demo: b.Demo, ResetAt: b.NextReset()}
+	packs := domain.Packs()
+	offers := make([]packOffer, 0, len(packs))
+	for _, p := range packs {
+		offers = append(offers, packOffer{ID: p.ID, Checks: p.Checks, Price: p.PriceRUB, Payment: "test"})
+	}
+	return balanceResponse{Free: b.Free, Paid: b.Paid, Demo: b.Paid, ResetAt: b.NextReset(), Offers: offers}
 }
 
 func session(c *fiber.Ctx) (command.Session, error) {
@@ -77,6 +93,26 @@ func RegisterGuest(app *fiber.App, ledger command.Ledger) {
 		}
 		return c.JSON(balance(b))
 	})
+	app.Post("/v1/packs", protect, func(c *fiber.Ctx) error {
+		body := c.BodyRaw()
+		defer clear(body)
+		s, err := session(c)
+		if err != nil {
+			return problem(c, err)
+		}
+		var req struct {
+			Offer string `json:"offer_id"`
+		}
+		kind, _, err := mime.ParseMediaType(c.Get("Content-Type"))
+		if err != nil || kind != "application/json" || c.Get("Content-Encoding") != "" || len(body) > 256 || json.Unmarshal(body, &req, json.RejectUnknownMembers(true)) != nil || req.Offer == "" {
+			return fiber.ErrBadRequest
+		}
+		b, err := ledger.Purchase(c.UserContext(), s, c.Get("Idempotency-Key"), req.Offer)
+		if err != nil {
+			return problem(c, err)
+		}
+		return c.JSON(balance(b))
+	})
 	app.Post("/v1/demo-packs", protect, func(c *fiber.Ctx) error {
 		if len(c.BodyRaw()) != 0 {
 			return fiber.ErrBadRequest
@@ -94,6 +130,9 @@ func RegisterGuest(app *fiber.App, ledger command.Ledger) {
 }
 
 func problem(c *fiber.Ctx, err error) error {
+	if errors.Is(err, domain.ErrPack) {
+		return httpserver.RespondError(c, 400, "invalid_pack", "Такого пакета нет. Обновите список и выберите пакет заново")
+	}
 	var issue command.Problem
 	if !errors.As(err, &issue) {
 		return httpserver.RespondError(c, 503, "dependency_unavailable", "Сервис временно недоступен")
@@ -106,7 +145,7 @@ func problem(c *fiber.Ctx, err error) error {
 	case command.ErrInvalidKey:
 		status, message = 400, "Нужен корректный ключ операции"
 	case command.ErrRemaining:
-		message = "Используйте оставшиеся проверки перед активацией"
+		message = "Сначала используйте оставшиеся проверки"
 	case command.ErrKeyConflict:
 		message = "Этот ключ уже использован для другого запроса"
 	case command.ErrBusy:
@@ -130,7 +169,7 @@ func problem(c *fiber.Ctx, err error) error {
 	case command.ErrUnsupported:
 		message = "Общий разбор недоступен. Пересчитать эту оценку не получится"
 	case command.ErrNoChecks:
-		message = "Проверки закончились. Можно активировать демопакет"
+		message = "Проверки закончились. Выберите пакет"
 	default:
 		return httpserver.RespondError(c, 503, "dependency_unavailable", "Сервис временно недоступен")
 	}
