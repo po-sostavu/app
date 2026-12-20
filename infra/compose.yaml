@@ -30,6 +30,10 @@ services:
     build:
       context: ../apps/api
       target: api
+    env_file:
+      - path: ../apps/api/.env
+        required: false
+        format: raw
     environment:
       HTTP_ADDR: :8081
       DB_HOST: postgres

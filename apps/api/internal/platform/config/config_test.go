@@ -26,6 +26,13 @@ func TestConfigurationRejectsUnsafeValuesWithoutEchoingThem(t *testing.T) {
 		{"TLS downgrade", "DB_SSLMODE", "prefer"},
 		{"unverified TLS", "DB_SSLMODE", "require"},
 		{"invalid log level", "LOG_LEVEL", secret},
+		{"other protocol", "AI_PROVIDER", secret},
+		{"plain text", "AI_BASE_URL", "http://example.test/v1"},
+		{"credentials", "AI_BASE_URL", "https://user:" + secret + "@example.test/v1"},
+		{"query", "AI_BASE_URL", "https://example.test/v1?value=" + secret},
+		{"bad key", "AI_API_KEY", secret + "\n"},
+		{"bad model", "AI_OCR_MODEL", "model 1"},
+		{"bad analysis model", "AI_ANALYSIS_MODEL", "model/2"},
 		{"invalid bind address", "HTTP_ADDR", secret},
 		{"unbounded request", "HTTP_REQUEST_TIMEOUT", "0"},
 		{"unbounded shutdown", "HTTP_SHUTDOWN_TIMEOUT", "0"},
@@ -49,6 +56,22 @@ func TestConfigurationRejectsUnsafeValuesWithoutEchoingThem(t *testing.T) {
 				t.Fatal("configuration error exposes the supplied value")
 			}
 		})
+	}
+}
+
+func TestSeparateProviderConfiguration(t *testing.T) {
+	t.Parallel()
+	env := map[string]string{"DB_PASSWORD": "db-placeholder"}
+	cfg, err := load(t.Context(), envconfig.MapLookuper(env))
+	if err != nil || cfg.AI.APIKey != "" || cfg.AI.Provider != "openai" || cfg.AI.OCRModel != "gpt-6-luna" || cfg.AI.AnalysisModel != "gpt-6-luna" {
+		t.Fatal("missing defaults")
+	}
+	env["AI_OCR_MODEL"] = "vision-v2"
+	env["AI_ANALYSIS_MODEL"] = "text-v2"
+	env["AI_BASE_URL"] = "https://example.test/v1/"
+	cfg, err = load(t.Context(), envconfig.MapLookuper(env))
+	if err != nil || cfg.AI.OCRModel != "vision-v2" || cfg.AI.AnalysisModel != "text-v2" || cfg.Database.Password != env["DB_PASSWORD"] {
+		t.Fatal("inconsistent configuration")
 	}
 }
 

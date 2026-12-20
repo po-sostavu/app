@@ -32,12 +32,14 @@ API ждёт готовности PostgreSQL, шлюз — healthcheck API. `GET
 
 ## Запуск
 
-Нужны Docker с Compose v2, Linux containers и Task 3.54.0. Все команды выполняются из корня репозитория. Установка Task описана в [README API](../apps/api/README.md#требования). Ниже также приведён запуск напрямую через Compose.
+Нужны Docker с Compose v2.30 или новее, Linux containers и Task 3.54.0. Все команды выполняются из корня репозитория. Установка Task описана в [README API](../apps/api/README.md#требования). Ниже также приведён запуск напрямую через Compose.
 
-Создать `infra/.env` из [примера](.env.example):
+[Настройки модели](../docs/recognition.md) Compose берёт из `apps/api/.env` только для контейнера API. Если файла или ключа нет, внешние вызовы отключены. Подключение контейнера API к БД задаёт Compose.
+
+Если `infra/.env` ещё нет, создать его из [примера](.env.example)
 
 ```sh
-cp infra/.env.example infra/.env
+test -f infra/.env || cp infra/.env.example infra/.env
 ```
 
 Заполнить три пустых поля разными локальными паролями. Без паролей `task up` останавливается на проверке конфигурации до создания БД. `.env` исключён из Git. Для паролей с символом `$` использовать одинарные кавычки в env-файле, чтобы Compose не выполнил подстановку. Не публиковать вывод `docker compose config`: он содержит подставленные значения. Для проверки синтаксиса есть `config --quiet`.

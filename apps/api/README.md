@@ -181,12 +181,14 @@ go mod download
 
 ### Настройка окружения
 
+[Распознавание и серверные настройки AI_*](../../docs/recognition.md) нужны для анализа состава. Без ключа доступны независимые сценарии. Не перезаписывайте уже заполненные файлы.
+
 Из корня репозитория:
 
 ```sh
-cp infra/.env.example infra/.env
-cp apps/api/.env.example apps/api/.env
-cp apps/api/.env.migrate.example apps/api/.env.migrate
+test -f infra/.env || cp infra/.env.example infra/.env
+test -f apps/api/.env || cp apps/api/.env.example apps/api/.env
+test -f apps/api/.env.migrate || cp apps/api/.env.migrate.example apps/api/.env.migrate
 ```
 
 Заполнить пустые поля паролей в `infra/.env` разными локальными значениями. В API `.env` указать `DB_PASSWORD`, совпадающий с `APP_DB_PASSWORD`. В `.env.migrate` — пароль из `MIGRATOR_DB_PASSWORD`. Пустые пароли отклоняются проверкой конфигурации. При изменении `POSTGRES_PORT` согласовать `DB_PORT` в обоих файлах API.
