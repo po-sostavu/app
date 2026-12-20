@@ -73,7 +73,7 @@ docker compose --env-file infra/.env -f infra/compose.yaml exec -T gateway wget 
 docker compose --env-file infra/.env -f infra/compose.yaml exec -T gateway wget -q -T 5 -O /dev/null http://127.0.0.1:8080/api/readyz
 ```
 
-Открыть `http://127.0.0.1:8080`: доступны экраны PWA `/` и `/profile`. `http://127.0.0.1:8080/api/readyz` при доступной БД возвращает HTTP 200 и `{"status":"ok"}`. `--wait` проверяет контейнерные healthchecks, поэтому readiness отдельно проверяется через шлюз. Пока продуктовых миграций нет, команда миграции `up` сообщает об отсутствии новых миграций. Это нормальное состояние каркаса.
+Открыть `http://127.0.0.1:8080`: доступны экраны PWA `/` и `/profile`. `http://127.0.0.1:8080/api/readyz` при доступной БД возвращает HTTP 200 и `{"status":"ok"}`. `--wait` проверяет контейнерные healthchecks, поэтому readiness отдельно проверяется через шлюз. Первая миграция загружает [демонстрационный каталог](../docs/catalog.md). Повторная команда `up` пропускает уже применённые миграции.
 
 ```sh
 task check
