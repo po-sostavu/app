@@ -1,19 +1,18 @@
-import type { LabelCrop, LabelFrame } from '@/features/check';
+import type { ImageRegion, ImageSize } from '@/shared/image';
 
 import { dimensions } from './photo';
 
-type Size = Pick<LabelFrame, 'width' | 'height'>;
 export type Handle = 'nw' | 'ne' | 'sw' | 'se' | 'move';
 
-export function fullFrame({ width, height }: Size): LabelCrop {
+export function fullFrame({ width, height }: ImageSize): ImageRegion {
   return { x: 0, y: 0, width, height };
 }
 
-export function sameFrame(a: LabelCrop, b: LabelCrop) {
+export function sameFrame(a: ImageRegion, b: ImageRegion) {
   return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
 }
 
-export function usable(frame: Size, { x, y, width, height }: LabelCrop) {
+export function usable(frame: ImageSize, { x, y, width, height }: ImageRegion) {
   if (
     ![x, y, width, height].every(Number.isSafeInteger) ||
     x < 0 ||
@@ -37,12 +36,12 @@ function clamp(value: number, min: number, max: number) {
 // Drag distances refer to the original image, independent of screen rotation
 // or the dimensions of a previously exported preview.
 export function adjust(
-  frame: Size,
-  box: LabelCrop,
+  frame: ImageSize,
+  box: ImageRegion,
   handle: Handle,
   dx: number,
   dy: number,
-): LabelCrop {
+): ImageRegion {
   if (handle === 'move') {
     return {
       ...box,

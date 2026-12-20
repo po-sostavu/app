@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { accessProfile, useProfile } from '@/entities/profile';
 
 import { record } from '@/shared/analytics';
+import type { ImageRegion, ImageSize } from '@/shared/image';
 
 import { Failure, codeOf } from '../api/client';
 import { api, ensureGuest } from '../api/runtime';
@@ -14,9 +15,8 @@ import { expired } from './ticket';
 import type { Ticket } from './ticket';
 import { balanceKey, refreshBalance, useAllowance } from './use-allowance';
 
-export type LabelFrame = Readonly<{ blob: Blob; width: number; height: number }>;
-export type LabelCrop = Readonly<{ x: number; y: number; width: number; height: number }>;
-export type LabelPhoto = Readonly<{ original: LabelFrame; upload: LabelFrame; crop?: LabelCrop }>;
+export type LabelFrame = ImageSize & Readonly<{ blob: Blob }>;
+export type LabelPhoto = Readonly<{ original: LabelFrame; upload: LabelFrame; crop?: ImageRegion }>;
 type Attempt = { ticket: Ticket; repeat: boolean; signal: AbortSignal };
 
 const resultKey = (key?: string) => ['check', key] as const;

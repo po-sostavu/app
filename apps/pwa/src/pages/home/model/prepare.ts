@@ -1,5 +1,8 @@
 import type { LabelFrame, LabelPhoto } from '@/features/check';
 
+import type { ImageRegion } from '@/shared/image';
+
+import { fullFrame, sameFrame, usable } from './crop';
 import { PhotoError, checkSource, dimensions, maxUpload } from './photo';
 
 function jpeg(canvas: HTMLCanvasElement, quality: number) {
@@ -8,21 +11,20 @@ function jpeg(canvas: HTMLCanvasElement, quality: number) {
 
 async function encodeUpload(
   source: HTMLImageElement | HTMLCanvasElement,
-  w: number,
-  h: number,
+  region: ImageRegion,
 ): Promise<LabelFrame> {
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d', { alpha: false });
   if (!ctx) throw new PhotoError('Браузер не смог подготовить снимок. Попробуйте другое фото.');
   try {
     for (const side of [1800, 1440, 1120]) {
-      const { width, height } = dimensions(w, h, side);
+      const { width, height } = dimensions(region.width, region.height, side);
       canvas.width = width;
       canvas.height = height;
       ctx.fillStyle = '#fff';
       ctx.fillRect(0, 0, width, height);
       ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(source, 0, 0, width, height);
+      ctx.drawImage(source, region.x, region.y, region.width, region.height, 0, 0, width, height);
       for (const quality of [0.94, 0.85, 0.76]) {
         const blob = await jpeg(canvas, quality);
         if (blob && blob.type === 'image/jpeg' && blob.size && blob.size <= maxUpload)
@@ -47,7 +49,7 @@ export async function capturePhoto(video: HTMLVideoElement): Promise<LabelPhoto>
     // Freeze the frame before the camera closes. The preview and the upload
     // must always come from the same exposure.
     ctx.drawImage(video, 0, 0);
-    const upload = await encodeUpload(frame, width, height);
+    const upload = await encodeUpload(frame, fullFrame(frame));
     if (upload.width === width && upload.height === height) return { original: upload, upload };
     const blob = await jpeg(frame, 0.95);
     if (!blob?.size) throw new PhotoError('Не удалось сохранить снимок. Попробуйте ещё раз.');
@@ -66,9 +68,26 @@ export async function preparePhoto(file: File): Promise<LabelPhoto> {
     img.src = url;
     await img.decode();
     const { naturalWidth: width, naturalHeight: height } = img;
-    const upload = await encodeUpload(img, width, height);
+    const upload = await encodeUpload(img, fullFrame({ width, height }));
     return { original: { blob, width, height }, upload };
   } finally {
     URL.revokeObjectURL(url);
   }
+}
+
+export async function cropPhoto(
+  photo: LabelPhoto,
+  region: ImageRegion,
+  image: HTMLImageElement,
+): Promise<LabelPhoto> {
+  const { original } = photo;
+  const full = fullFrame(original);
+  if (sameFrame(region, photo.crop ?? full)) return photo;
+  if (!usable(original, region))
+    throw new PhotoError('Расширьте рамку, чтобы текст можно было прочитать.');
+  await image.decode();
+  if (image.naturalWidth !== original.width || image.naturalHeight !== original.height)
+    throw new PhotoError('Снимок изменился. Откройте его заново.');
+  const upload = await encodeUpload(image, region);
+  return { original, upload, crop: sameFrame(region, full) ? undefined : region };
 }
