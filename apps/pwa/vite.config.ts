@@ -13,7 +13,7 @@ export default defineConfig(({ mode, command }) => {
     "script-src 'self'",
     // Mantine generates style elements and inline style attributes.
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data:",
+    "img-src 'self' data: blob:",
     "font-src 'self'",
     `connect-src 'self'${apiOrigin ? ` ${apiOrigin}` : ''}`,
     "worker-src 'self'",

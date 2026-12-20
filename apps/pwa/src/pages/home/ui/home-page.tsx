@@ -1,30 +1,34 @@
-import { Button, Paper, Stack, Text, Title } from '@mantine/core';
-import { IconPhoto, IconScan } from '@tabler/icons-react';
+import { useState } from 'react';
+
+import { Anchor, Paper, Stack, Text, Title } from '@mantine/core';
+
+import type { LabelPhoto } from '../model/photo';
+import styles from './home-page.module.css';
+import { PhotoPicker } from './photo-picker';
 
 export function HomePage() {
+  const [photo, setPhoto] = useState<LabelPhoto | null>(null);
   return (
-    <Stack gap="lg">
-      <Title order={1}>Анализ состава</Title>
-      <Paper p="lg">
-        <Stack gap="lg">
-          <IconScan size={32} stroke={1.5} color="var(--mantine-color-eco-6)" aria-hidden="true" />
-          <Title order={2} size="h3">
-            Новый анализ
-          </Title>
-          <Text id="analysis-unavailable" c="dimmed">
-            Анализ фотографий пока недоступен.
-          </Text>
-          <Button
-            disabled
-            fullWidth
-            mih={48}
-            leftSection={<IconPhoto size={20} />}
-            aria-describedby="analysis-unavailable"
-          >
-            Добавить фото
-          </Button>
-        </Stack>
+    <Stack gap="md">
+      <Title order={1} className={styles.title}>
+        Проверка шампуня
+      </Title>
+      <Paper className={styles.card}>
+        <PhotoPicker photo={photo} onChange={setPhoto} />
       </Paper>
+      <Text size="sm" c="dimmed">
+        До отправки фото остаётся на устройстве. Для распознавания мы передадим его OpenAI. Для
+        оценки сервис получит состав и текст предпочтений. Бюджет учитываем сами.{' '}
+        <Anchor
+          href="https://developers.openai.com/api/docs/guides/your-data"
+          target="_blank"
+          rel="noopener noreferrer"
+          size="sm"
+          underline="always"
+        >
+          Условия хранения
+        </Anchor>
+      </Text>
     </Stack>
   );
 }
