@@ -167,6 +167,7 @@ func TestRejectedJobCannotRestart(t *testing.T) {
 	}{
 		{"unreadable", domain.ErrUnreadable, command.ErrLabel},
 		{"failure", command.ErrUnavailable, command.ErrProvider},
+		{"internal", errors.New("test dependency"), command.Problem("processing_failed")},
 		{"timeout", context.DeadlineExceeded, command.ErrUnknown},
 		{"shutdown", nil, command.ErrUnknown},
 	} {
@@ -194,6 +195,9 @@ func TestRejectedJobCannotRestart(t *testing.T) {
 			}
 			if err := jobs.Shutdown(0); err != nil {
 				t.Fatal(err)
+			}
+			if _, err := jobs.Get(ctx, guest, request(guest, 0).Key); !errors.Is(err, tc.want) {
+				t.Fatal("wrong status", err)
 			}
 			if _, err := jobs.Submit(ctx, upload(t, guest)); !errors.Is(err, tc.want) {
 				t.Fatal("unconfirmed replay", err)

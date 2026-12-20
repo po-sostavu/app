@@ -1,4 +1,4 @@
-import type { Problem } from '@/features/check';
+import type { Problem } from '../api/client';
 
 export function explanation(code: Problem) {
   switch (code) {
@@ -9,6 +9,8 @@ export function explanation(code: Problem) {
       return 'Не удалось разобрать фото. Поднесите камеру ближе и переснимите весь список без бликов.';
     case 'operation_busy':
       return 'Другая проверка ещё идёт. Дождитесь её завершения.';
+    case 'processing_failed':
+      return 'Сервис прервал обработку. Проверку не списали. Можно попробовать ещё раз.';
     case 'provider_unavailable':
       return 'Сервис анализа временно недоступен. Проверку не списали.';
     case 'capacity_full':
@@ -52,6 +54,7 @@ export function explanation(code: Problem) {
 
 export function newAttempt(code: Problem) {
   return [
+    'processing_failed',
     'provider_unavailable',
     'capacity_full',
     'analysis_invalid',
