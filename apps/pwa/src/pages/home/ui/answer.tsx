@@ -1,8 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 
-import { Button, Paper, Stack, Text, Title } from '@mantine/core';
+import { Accordion, Button, Paper, Stack, Text, Title } from '@mantine/core';
 import {
-  IconArrowDown,
   IconChevronDown,
   IconCircleCheck,
   IconCircleMinus,
@@ -14,13 +13,11 @@ import {
 } from '@tabler/icons-react';
 
 import type { LabelFrame, Result } from '@/features/check';
-import { BalancePanel } from '@/features/check';
 
 import { Alternatives } from './alternatives';
 import styles from './answer.module.css';
 import home from './home-page.module.css';
 import { PhotoViewer } from './photo-viewer';
-import { ProfileLink } from './profile-link';
 
 const verdictIcons = {
   suitable: IconCircleCheck,
@@ -45,50 +42,95 @@ function Reasons({ items }: { items: Result['reasons'] | Result['common_reasons'
 }
 
 function Ingredients({ result }: { result: Result }) {
-  const [expanded, setExpanded] = useState(false);
-  const items = expanded ? result.ingredients : result.ingredients.slice(0, 4);
   return (
-    <Paper component="section" className={home.card}>
-      <Stack gap="md">
-        <Title order={2} className={home.subtitle}>
-          Ингредиенты и их назначение
-        </Title>
-        <Text>{result.summary}</Text>
-        <Reasons items={result.common_reasons} />
-        <dl id="ingredients" className={styles.list}>
-          {items.map(({ name, role }, index) => (
-            <div key={index}>
-              <dt>
-                <span aria-hidden="true">{index + 1}</span>
-                {name}
-              </dt>
-              <dd>{role}</dd>
-            </div>
-          ))}
-        </dl>
-        {result.ingredients.length > 4 && (
-          <Button
-            variant="light"
-            onClick={() => setExpanded(!expanded)}
-            aria-expanded={expanded}
-            aria-controls="ingredients"
-            rightSection={<IconChevronDown size={18} aria-hidden="true" className={styles.arrow} />}
-          >
-            {expanded ? 'Свернуть список' : 'Все ингредиенты · ' + result.ingredients.length}
-          </Button>
-        )}
-        <details className={styles.raw}>
-          <summary>
-            <IconListDetails size={20} aria-hidden="true" />
-            Текст с этикетки
-            <IconChevronDown size={18} aria-hidden="true" className={styles.arrow} />
-          </summary>
-          <Text size="sm" mt="sm">
-            {result.label}
-          </Text>
-        </details>
-      </Stack>
-    </Paper>
+    <Stack gap="md">
+      <Text>{result.summary}</Text>
+      <Reasons items={result.common_reasons} />
+      <dl className={styles.list}>
+        {result.ingredients.map(({ name, role }, index) => (
+          <div key={index}>
+            <dt>
+              <span aria-hidden="true">{index + 1}</span>
+              {name}
+            </dt>
+            <dd>{role}</dd>
+          </div>
+        ))}
+      </dl>
+      <details className={styles.raw}>
+        <summary>
+          Текст с этикетки <IconChevronDown size={18} aria-hidden="true" className={styles.arrow} />
+        </summary>
+        <Text size="sm" mt="sm">
+          {result.label}
+        </Text>
+      </details>
+    </Stack>
+  );
+}
+
+function Breakdown({ result, limits }: { result: Result; limits: Result['limitations'] }) {
+  const cautions = result.cautions.length;
+  return (
+    <Accordion
+      multiple
+      order={2}
+      transitionDuration={0}
+      classNames={{
+        root: styles.breakdown,
+        item: styles.item,
+        control: styles.control,
+        label: styles.label,
+        icon: styles.icon,
+      }}
+    >
+      <Accordion.Item value="ingredients">
+        <Accordion.Control icon={<IconListDetails size={21} aria-hidden="true" />}>
+          Ингредиенты · {result.ingredients.length}
+        </Accordion.Control>
+        <Accordion.Panel>
+          <Ingredients result={result} />
+        </Accordion.Panel>
+      </Accordion.Item>
+      <Accordion.Item value="cautions">
+        <Accordion.Control
+          icon={
+            <IconZoomExclamation
+              size={21}
+              aria-hidden="true"
+              className={cautions ? styles.caution : undefined}
+            />
+          }
+        >
+          Что может не подойти{cautions ? ' · ' + cautions : ''}
+        </Accordion.Control>
+        <Accordion.Panel>
+          {cautions ? (
+            <Reasons items={result.cautions} />
+          ) : (
+            <Text>
+              В разборе нет отдельных замечаний. Индивидуальная реакция всё равно возможна.
+            </Text>
+          )}
+        </Accordion.Panel>
+      </Accordion.Item>
+      <Accordion.Item value="limitations">
+        <Accordion.Control icon={<IconInfoCircle size={21} aria-hidden="true" />}>
+          Ограничения оценки
+        </Accordion.Control>
+        <Accordion.Panel>
+          <Stack gap="sm">
+            {limits.map((line) => (
+              <Text key={line}>{line}</Text>
+            ))}
+            <Text c="dimmed" size="sm">
+              При чтении этикетки возможны ошибки. Если вам важно исключить компонент, сверьтесь с
+              упаковкой.
+            </Text>
+          </Stack>
+        </Accordion.Panel>
+      </Accordion.Item>
+    </Accordion>
   );
 }
 
@@ -102,110 +144,46 @@ export function Answer({
   reset: () => void;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
-  const choices = useRef<HTMLHeadingElement>(null);
   const Status = verdictIcons[result.verdict];
-  const missingReason = result.reasons.length === 0;
-  const limits =
-    missingReason && result.limitations.length > 1
-      ? result.limitations.slice(1)
-      : result.limitations;
+  const showLimitation = result.verdict === 'unclear' || !result.reasons.length;
+  const limits = showLimitation ? result.limitations.slice(1) : result.limitations;
   useEffect(() => {
     window.scrollTo(0, 0);
     heading.current?.focus({ preventScroll: true });
   }, []);
   return (
-    <div className={styles.grid}>
-      <Stack gap="md" className={styles.analysis}>
-        <Paper
-          component="section"
-          className={styles.verdict}
-          data-verdict={result.verdict}
-          withBorder={false}
-        >
-          <div className={styles.conclusion}>
-            <Status size={34} stroke={1.8} aria-hidden="true" />
-            <Title ref={heading} order={1} tabIndex={-1} className={home.title}>
-              {result.conclusion}
-            </Title>
-          </div>
-          <Stack gap="md" mt="md">
-            {missingReason ? (
-              <Text>{result.limitations[0]}</Text>
-            ) : (
-              <Reasons items={result.reasons} />
-            )}
-            {original && <PhotoViewer original frame={original} />}
-            {result.alternatives.length > 0 && (
-              <Button
-                variant="default"
-                size="sm"
-                className={styles.jump}
-                onClick={() => {
-                  choices.current?.focus({ preventScroll: true });
-                  choices.current?.scrollIntoView({ block: 'start' });
-                }}
-                rightSection={<IconArrowDown size={18} aria-hidden="true" />}
-              >
-                К альтернативам · {result.alternatives.length}
-              </Button>
-            )}
-          </Stack>
-        </Paper>
-        <Ingredients result={result} />
-        <Paper component="section" className={home.card}>
-          <Stack gap="md">
-            <Title order={2} className={styles.sectionTitle}>
-              <IconZoomExclamation aria-hidden="true" size={25} />
-              Возможные нежелательные компоненты
-            </Title>
-            {result.cautions.length > 0 ? (
-              <Reasons items={result.cautions} />
-            ) : (
-              <Text>
-                В разборе нет отдельных замечаний. Индивидуальная реакция всё равно возможна.
-              </Text>
-            )}
-            <div className={styles.limits}>
-              <Title order={2} className={styles.sectionTitle}>
-                <IconInfoCircle aria-hidden="true" size={25} />
-                Ограничения оценки
-              </Title>
-              {limits.map((line) => (
-                <Text mt="sm" key={line}>
-                  {line}
-                </Text>
-              ))}
-              <Text c="dimmed" size="sm" mt="sm">
-                При чтении этикетки возможны ошибки. Если вам важно исключить компонент, сверьтесь с
-                упаковкой.
-              </Text>
-            </div>
-          </Stack>
-        </Paper>
-      </Stack>
-      <div className={styles.choices}>
-        <Alternatives result={result} heading={choices} />
-      </div>
-      <div className={styles.controls}>
-        <Stack gap="md">
-          <Button
-            onClick={() => {
-              reset();
-              window.scrollTo(0, 0);
-              document.getElementById('main-content')?.focus({ preventScroll: true });
-            }}
-            leftSection={<IconScan size={20} aria-hidden="true" />}
-          >
-            Проверить другой шампунь
-          </Button>
-          <ProfileLink />
-          <BalancePanel />
-          <Text size="sm" c="dimmed">
-            Результат можно открыть в этой вкладке в течение 24 часов или до следующей проверки.
-            Измените профиль, чтобы бесплатно обновить оценку.
-          </Text>
+    <Stack gap="md" className={styles.result}>
+      <Paper
+        component="section"
+        className={styles.verdict}
+        data-verdict={result.verdict}
+        withBorder={false}
+      >
+        <div className={styles.conclusion}>
+          <Status size={34} stroke={1.8} aria-hidden="true" />
+          <Title ref={heading} order={1} tabIndex={-1} className={home.title}>
+            {result.conclusion}
+          </Title>
+        </div>
+        <Stack gap="md" mt="md">
+          {showLimitation && <Text>{result.limitations[0]}</Text>}
+          {!!result.reasons.length && <Reasons items={result.reasons} />}
+          {original && <PhotoViewer original frame={original} />}
         </Stack>
-      </div>
-    </div>
+      </Paper>
+      <Breakdown result={result} limits={limits} />
+      <Button
+        variant="default"
+        onClick={() => {
+          reset();
+          window.scrollTo(0, 0);
+          document.getElementById('main-content')?.focus({ preventScroll: true });
+        }}
+        leftSection={<IconScan size={20} aria-hidden="true" />}
+      >
+        Проверить другой шампунь
+      </Button>
+      <Alternatives result={result} />
+    </Stack>
   );
 }

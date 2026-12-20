@@ -1,15 +1,16 @@
 .art {
   display: grid;
   width: 100%;
-  height: clamp(150px, 22vh, 216px);
+  height: clamp(94px, min(29svh, 63vw), 248px);
   place-items: center;
-  background: light-dark(#eef5e9, #20372e);
+  background: light-dark(#eaf2e8, #20372e);
   color: light-dark(var(--mantine-color-eco-8), #bcdfc9);
-  border-radius: 16px;
+  border-radius: 22px;
   overflow: hidden;
 }
 .art svg {
-  max-width: 380px;
+  max-width: 420px;
+  padding: clamp(4px, 1.5svh, 14px);
 }
 .camera {
   background: #182f25;
@@ -17,33 +18,46 @@
   width: 100%;
   border-radius: 16px;
 }
+.title {
+  font-size: clamp(1.58rem, 5vw, 2rem);
+  line-height: 1.24;
+  letter-spacing: -0.035em;
+  font-weight: 760;
+  text-align: center;
+  text-wrap: balance;
+}
 .subtitle {
-  font-size: clamp(1.15rem, 4vw, 1.375rem);
-  letter-spacing: -0.025em;
-  font-weight: 750;
+  max-width: 22rem;
+  text-wrap: balance;
+  line-height: 1.4;
 }
 .actions {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  justify-content: space-between;
 }
-.actions button {
-  padding-inline: 6px;
+.actions > button:not(:last-child) {
+  flex-grow: 1;
+  padding-inline: 5px;
   font-size: 0.9375rem;
+  min-height: 44px;
 }
 .actions button :global(.mantine-Button-section) {
-  margin-inline-end: 7px;
+  margin-inline: 3px;
 }
-@media (max-width: 24.2em) {
+@media (max-height: 38rem) {
   .art {
-    height: clamp(78px, 100svh - 36.5rem, 176px);
-  }
-  .actions {
-    grid-template-columns: 1fr;
+    height: clamp(74px, calc(100svh - 28.5rem), 145px);
   }
 }
-@media (max-height: 41em) {
+@media (max-height: 27rem) {
   .art {
     display: none;
+  }
+}
+@media (max-width: 22rem) {
+  .actions > button:not(:last-child) {
+    font-size: 0.875rem;
   }
 }

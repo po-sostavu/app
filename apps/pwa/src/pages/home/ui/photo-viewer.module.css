@@ -1,7 +1,7 @@
 .preview {
   display: grid;
   width: 100%;
-  height: clamp(190px, 32vh, 340px);
+  height: clamp(132px, min(44svh, 76vw, calc(100svh - 24.5rem)), 386px);
   place-items: center;
   background: light-dark(#eef5e9, #20372e);
   color: light-dark(var(--mantine-color-eco-8), #bcdfc9);
@@ -26,7 +26,10 @@
   background: rgba(20, 43, 32, 0.88);
   color: white;
   border-radius: 20px;
-  padding: 8px 14px;
+  padding: 9px;
+  width: 40px;
+  height: 40px;
+  justify-content: center;
   font-weight: 650;
   font-size: 0.875rem;
 }

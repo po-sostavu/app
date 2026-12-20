@@ -101,7 +101,6 @@ export function PhotoViewer({
         ) : (
           <span>
             <IconZoomIn size={20} aria-hidden="true" />
-            Увеличить
           </span>
         )}
       </UnstyledButton>

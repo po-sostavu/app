@@ -1,13 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import type { RefObject } from 'react';
 
 import { Button, Group, Modal, Paper, Stack, Text, Title } from '@mantine/core';
-import {
-  IconArrowsLeftRight,
-  IconExternalLink,
-  IconShoppingBag,
-  IconZoomQuestion,
-} from '@tabler/icons-react';
+import { IconArrowsLeftRight, IconExternalLink, IconZoomQuestion } from '@tabler/icons-react';
 
 import type { Alternative, Result } from '@/features/check';
 
@@ -44,35 +38,31 @@ function StoreLink({ item, position }: { item: Alternative; position: number }) 
 
 function Details({ item }: { item: Alternative }) {
   return (
-    <Stack gap="xs" className={styles.details}>
+    <Stack gap={4} className={styles.details}>
+      <Group gap={6}>
+        <Text fw={760}>{priceText(item)}</Text>
+        <Text c="dimmed" size="sm">
+          за {item.volume_ml} мл
+        </Text>
+        {item.price_rub !== null && (
+          <Text c="dimmed" size="sm">
+            · {unitPriceText(item.price_rub, item.volume_ml)}
+          </Text>
+        )}
+      </Group>
       {item.price_category && (
-        <Text fw={650} size="sm">
-          {item.adjacent_category ? 'Соседняя категория' : 'Ценовая категория'} ·{' '}
+        <Text size="sm" fw={650}>
+          {item.adjacent_category ? 'Соседняя категория · ' : 'Категория · '}
           {categoryLabels[item.price_category]}
         </Text>
       )}
-      <Group gap="sm" justify="space-between">
-        <div>
-          <Text fw={760}>{priceText(item)}</Text>
-          {item.price_rub !== null && (
-            <Text c="dimmed" size="sm">
-              {unitPriceText(item.price_rub, item.volume_ml)}
-            </Text>
-          )}
-        </div>
-        <Text size="sm" c="dimmed">
-          {item.volume_ml} мл
-        </Text>
-      </Group>
-      <Text size="sm">
-        {item.stock === 'in_stock' ? 'Был в наличии на дату проверки' : 'Наличие не подтверждено'}
-      </Text>
-      <Text c="dimmed" size="sm">
-        {item.shop} · {date.format(new Date(item.checked_on))}
+      <Text size="sm" c="dimmed">
+        {item.shop} · {date.format(new Date(item.checked_on))} ·{' '}
+        {item.stock === 'in_stock' ? 'Был в наличии' : 'Наличие не подтверждено'}
       </Text>
       {item.indexed && (
         <Text c="dimmed" size="sm">
-          По копии карточки в поиске. Состав и ссылку нужно сверить в магазине.
+          Данные из поиска. Сверьте состав и ссылку в магазине.
         </Text>
       )}
     </Stack>
@@ -96,10 +86,6 @@ function Comparison({
   const diff = compareNames(names, item.components);
   return (
     <Stack gap="md" className={styles.comparison}>
-      <div className={styles.difference}>
-        <Text fw={720}>{item.reason}</Text>
-        <Text mt="sm">{item.fact}</Text>
-      </div>
       <div className={styles.pair}>
         <Stack gap="sm">
           <Title order={3} className={styles.name}>
@@ -123,7 +109,9 @@ function Comparison({
           <Title order={3} className={styles.name}>
             {item.title}
           </Title>
-          <Text fw={630}>{fit(item)}</Text>
+          <Text className={styles.fit}>{fit(item)}</Text>
+          <Text fw={630}>{item.reason}</Text>
+          <Text size="sm">{item.fact}</Text>
           <Details item={item} />
         </Stack>
       </div>
@@ -132,7 +120,7 @@ function Comparison({
           Отличия в составе
         </Title>
         <Text c="dimmed" size="sm" mt="xs">
-          Сравниваем написание названий. Одно и то же вещество может быть указано по-разному.
+          Сравниваем названия. Одно вещество может быть записано по-разному.
         </Text>
       </div>
       <div className={styles.pair}>
@@ -177,9 +165,8 @@ function Comparison({
   );
 }
 
-type Props = { result: Result; heading: RefObject<HTMLHeadingElement | null> };
-
-export function Alternatives({ result, heading }: Props) {
+export function Alternatives({ result }: { result: Result }) {
+  const heading = useRef<HTMLHeadingElement>(null);
   const { alternatives, incomplete } = result;
   const [selected, setSelected] = useState<number | null>(null);
   const seen = useRef(false);
@@ -194,15 +181,15 @@ export function Alternatives({ result, heading }: Props) {
     });
     observer.observe(target);
     return () => observer.disconnect();
-  }, [heading, alternatives]);
+  }, [alternatives]);
   const choice = selected === null ? undefined : alternatives[selected];
 
   return (
     <Stack gap="md" component="section">
-      <Title order={2} tabIndex={-1} ref={heading} className={styles.heading}>
+      <Title order={2} ref={heading} className={styles.heading}>
         Альтернативы
       </Title>
-      {incomplete && <Text>Не все варианты удалось проверить. Оценка вашего шампуня готова.</Text>}
+      {incomplete && <Text>Не все варианты удалось проверить.</Text>}
       {!alternatives.length ? (
         <Paper className={home.card}>
           <Group gap="md" align="flex-start" wrap="nowrap">
@@ -211,32 +198,22 @@ export function Alternatives({ result, heading }: Props) {
               <Text fw={720}>Нет подходящих вариантов в подборке</Text>
               <Text mt="xs" c="dimmed" size="sm">
                 {incomplete
-                  ? 'Для рекомендации недостаточно проверенных данных о других составах.'
-                  : 'В небольшом каталоге не нашли замену с учётом предпочтений, бюджета и наличия.'}
+                  ? 'Недостаточно данных о других составах.'
+                  : 'В каталоге нет замены с учётом пожеланий, бюджета и наличия.'}
               </Text>
             </div>
           </Group>
         </Paper>
       ) : (
         <>
-          <Text c="dimmed">
-            Категории сравниваем по цене за одинаковый объём. На карточке указана цена флакона.
-            Перед покупкой уточните состав, цену и наличие в магазине.
-          </Text>
           <div className={styles.cards}>
             {alternatives.map((item, index) => (
               <Paper key={item.id} component="article" className={styles.card}>
-                <div className={styles.fit}>
-                  <IconShoppingBag size={18} aria-hidden="true" />
-                  {fit(item)}
-                </div>
+                <div className={styles.fit}>{fit(item)}</div>
                 <Title order={3} className={styles.name}>
                   {item.title}
                 </Title>
-                <Text>{item.reason}</Text>
-                <Text size="sm" c="dimmed">
-                  {item.fact}
-                </Text>
+                <Text>{item.fact}</Text>
                 <Details item={item} />
                 <div className={styles.actions}>
                   <Button
@@ -255,6 +232,9 @@ export function Alternatives({ result, heading }: Props) {
               </Paper>
             ))}
           </div>
+          <Text size="sm" c="dimmed">
+            Перед покупкой уточните состав, цену и наличие в магазине.
+          </Text>
         </>
       )}
       <Modal
