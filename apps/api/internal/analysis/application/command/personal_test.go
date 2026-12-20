@@ -45,7 +45,7 @@ func TestPersonalReassessesWithoutAnotherExplanation(t *testing.T) {
 	c := sampleReport()
 	names := c.Names()
 	evalCount := 0
-	p := Personal{Shared: Shared{Store: onlyRead{common: &c}}, Catalog: offerings{}}
+	p := Personal{Shared: Shared{Store: onlyRead{common: &c}}, Catalog: query.Catalog{Source: offerings{}}}
 	p.Model = evalFunc(func(in Evaluation) (Opinion, error) {
 		evalCount++
 		a := domain.Assessment{Limitations: []string{}, Reasons: []domain.Argument{}}
@@ -84,7 +84,7 @@ func TestPersonalReassessesWithoutAnotherExplanation(t *testing.T) {
 	if err != nil || next.Assessment.Verdict.Conclusion() != "По составу этот шампунь вам подходит." || len(next.Alternatives) > 0 || next.Incomplete {
 		t.Fatal("positive", err)
 	}
-	p.Catalog = offerings{fail: true}
+	p.Catalog = query.Catalog{Source: offerings{fail: true}}
 	last, err := p.Reassess(t.Context(), domain.Profile{Preferences: "Какой у шампуня pH?"}, names)
 	if err != nil || last.Assessment.Verdict.Conclusion() != "Недостаточно данных, чтобы понять, подходит ли вам шампунь." || !last.Incomplete {
 		t.Fatal("unclear", err)
@@ -98,7 +98,7 @@ func TestPersonalReassessesWithoutAnotherExplanation(t *testing.T) {
 func TestNoVerbatimProfileOrUnverifiedRecommendation(t *testing.T) {
 	profile := domain.Profile{Preferences: "Пожалуйста, подберите мне шампунь с глицерином для моих волос."}
 	c := sampleReport()
-	p := Personal{Catalog: offerings{}}
+	p := Personal{Catalog: query.Catalog{Source: offerings{}}}
 	for _, copied := range []bool{false, true} {
 		p.Model = evalFunc(func(in Evaluation) (Opinion, error) {
 			reason := "Указан компонент, который удерживает влагу."

@@ -102,9 +102,9 @@ func TestSubmitRecoverAndReassess(t *testing.T) {
 			return domain.Label{}, ctx.Err()
 		}
 	})
-	personal := command.Personal{Catalog: services, Model: services, Shared: command.Shared{Store: cache, Model: explainFunc(func(context.Context, []string) (domain.Common, error) { return doc, nil })}}
+	personal := command.Personal{Catalog: query.Catalog{Source: services}, Model: services, Shared: command.Shared{Store: cache, Model: explainFunc(func(context.Context, []string) (domain.Common, error) { return doc, nil })}}
 	first := command.NewJobs(command.Ledger{Store: lostCommit{a}, Events: services}, reader, personal, services)
-	peer := command.NewJobs(command.Ledger{Store: b, Events: services}, nil, command.Personal{Catalog: services, Model: services, Shared: command.Shared{Store: Common(b)}}, services)
+	peer := command.NewJobs(command.Ledger{Store: b, Events: services}, nil, command.Personal{Catalog: query.Catalog{Source: services}, Model: services, Shared: command.Shared{Store: Common(b)}}, services)
 	t.Cleanup(func() { _ = first.Shutdown(0); _ = peer.Shutdown(0) })
 	input := upload(t, guest)
 	ctx, disconnect := context.WithCancel(t.Context())
