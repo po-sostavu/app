@@ -38,7 +38,7 @@ func (p Personal) Reassess(ctx context.Context, profile domain.Profile, names []
 }
 
 func (p Personal) Assess(ctx context.Context, profile domain.Profile, common domain.Common) (Comparison, error) {
-	profile, err := domain.NewProfile(profile.Preferences, profile.Budget)
+	profile, err := profile.Validated()
 	if err != nil {
 		return Comparison{}, err
 	}
@@ -56,7 +56,9 @@ func (p Personal) Assess(ctx context.Context, profile domain.Profile, common dom
 		cards = nil
 	}
 
-	selection := query.Select(cards, names, profile.Preferences, query.Budget{Ceiling: profile.Budget})
+	selection := query.Select(cards, names, profile.Preferences, query.Budget{
+		Ceiling: profile.Budget, Categories: profile.Categories,
+	})
 	in := Evaluation{Preferences: profile.Preferences, Ingredients: slices.Clone(common.Ingredients), Candidates: selection.Candidates()}
 	opinion, err := p.Model.Evaluate(ctx, in)
 	if err != nil {

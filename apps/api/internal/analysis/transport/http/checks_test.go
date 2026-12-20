@@ -32,6 +32,27 @@ func TestStrictRecalculation(t *testing.T) {
 	}
 }
 
+func TestPriceCategoryRequests(t *testing.T) {
+	const base = `{"source_key":"b4d1f616-93bd-4485-b578-e3d9945eef91","preferences":"Без отдушек","price_categories":`
+	for _, value := range []string{
+		`null`, `["premium",null]`, `"affordable"`, `["luxury","luxury"]`, `["unknown"]`, `[500]`, `[],"budget":null`, `[],"budget":0`, `[],"price_categories":[]`,
+	} {
+		if _, err := parseProfile("application/json", []byte(base+value+"}")); err == nil {
+			t.Errorf("accepted %s", value)
+		}
+	}
+	for value, want := range map[string]string{
+		`[]`: "0", `["luxury","affordable","premium","midrange"]`: "0",
+		`["premium","affordable"]`: "affordable,premium", `["affordable","premium"]`: "affordable,premium",
+		`["midrange","luxury"]`: "midrange,luxury",
+	} {
+		got, err := parseProfile("application/json", []byte(base+value+"}"))
+		if err != nil || got.Profile.PriceKey() != want {
+			t.Errorf("%s: wrong budget: %v", value, err)
+		}
+	}
+}
+
 func TestUploadBoundary(t *testing.T) {
 	img := image.NewGray(image.Rect(0, 0, 500, 240))
 	for y := range 150 {
@@ -42,6 +63,7 @@ func TestUploadBoundary(t *testing.T) {
 		t.Fatal(err)
 	}
 	decoder := new(command.PhotoReader)
+	field, choice := "budget", "1000"
 	parse := func(typ string, photo []byte, pref string, extra bool) (command.Submission, error) {
 		t.Helper()
 		var body bytes.Buffer
@@ -59,7 +81,7 @@ func TestUploadBoundary(t *testing.T) {
 		if err = form.WriteField("preferences", pref); err != nil {
 			t.Fatal(err)
 		}
-		if err = form.WriteField("budget", "1000"); err != nil {
+		if err = form.WriteField(field, choice); err != nil {
 			t.Fatal(err)
 		}
 		if extra {
@@ -89,5 +111,18 @@ func TestUploadBoundary(t *testing.T) {
 	}
 	if _, err = parse("image/png", data.Bytes(), text, true); err == nil {
 		t.Error("duplicate field")
+	}
+	field, choice = "price_categories", `["premium","affordable"]`
+	valid, err = parse("image/png", data.Bytes(), text, false)
+	if err != nil || valid.Profile.PriceKey() != "affordable,premium" {
+		t.Fatal("valid category upload", err)
+	}
+	valid.Photo.Clear()
+	if _, err = parse("image/png", data.Bytes(), text, true); err == nil {
+		t.Error("conflicting prices")
+	}
+	choice = `["luxury","luxury"]`
+	if _, err = parse("image/png", data.Bytes(), text, false); !errors.Is(err, domain.ErrProfile) {
+		t.Error("duplicate category")
 	}
 }

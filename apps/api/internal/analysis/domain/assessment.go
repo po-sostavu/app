@@ -4,6 +4,7 @@ import (
 	"errors"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -13,22 +14,71 @@ var ErrProfile = errors.New("profile invalid")
 
 // Profile is input for this call only and is never part of a result.
 type Profile struct {
-	Preferences string `json:"-"`
-	Budget      int    `json:"-"`
+	Preferences string  `json:"-"`
+	Budget      int     `json:"-"`
+	Categories  [4]bool `json:"-"`
+}
+
+var priceCodes = [...]string{"affordable", "midrange", "premium", "luxury"}
+
+func PriceCategory(rank int) string {
+	if rank < 1 || rank > len(priceCodes) {
+		return ""
+	}
+	return priceCodes[rank-1]
 }
 
 func NewProfile(text string, budget int) (Profile, error) {
-	text = strings.TrimSpace(text)
+	return Profile{Preferences: text, Budget: budget}.Validated()
+}
+
+func NewProfileWithCategories(text string, choices []string) (Profile, error) {
+	p := Profile{Preferences: text}
+	for _, code := range choices {
+		i := slices.Index(priceCodes[:], code)
+		if i < 0 || p.Categories[i] {
+			return Profile{}, ErrProfile
+		}
+		p.Categories[i] = true
+	}
+	return p.Validated()
+}
+
+// PriceKey is canonical across checkbox order. Keep the original fingerprint
+// of numeric budgets for requests already accepted by an earlier release.
+func (p Profile) PriceKey() string {
+	if p.Categories == [4]bool{} {
+		return strconv.Itoa(p.Budget)
+	}
+	codes := make([]string, 0, len(priceCodes))
+	for i, yes := range p.Categories {
+		if yes {
+			codes = append(codes, priceCodes[i])
+		}
+	}
+	return strings.Join(codes, ",")
+}
+
+func (p Profile) Validated() (Profile, error) {
+	text := strings.TrimSpace(p.Preferences)
 	if !utf8.ValidString(text) || text == "" || utf8.RuneCountInString(text) > 500 ||
 		strings.IndexFunc(text, func(r rune) bool { return unicode.IsControl(r) && r != '\t' && r != '\r' && r != '\n' }) >= 0 {
 		return Profile{}, ErrProfile
 	}
-	switch budget {
-	case 0, 500, 1000, 2000, 5000:
-		return Profile{Preferences: text, Budget: budget}, nil
+	switch p.Budget {
+	case 0:
+	case 500, 1000, 2000, 5000:
+		if p.Categories != [4]bool{} {
+			return Profile{}, ErrProfile
+		}
 	default:
 		return Profile{}, ErrProfile
 	}
+	p.Preferences = text
+	if !slices.Contains(p.Categories[:], false) {
+		p.Categories = [4]bool{}
+	}
+	return p, nil
 }
 
 type Verdict string
