@@ -1,7 +1,6 @@
 export const acceptedTypes = ['image/jpeg', 'image/png', 'image/webp'];
 export const maxUpload = 960 * 1024;
 export const maxSource = 12 * 1024 * 1024;
-export type LabelPhoto = Readonly<{ blob: Blob; width: number; height: number }>;
 
 export class PhotoError extends Error {}
 

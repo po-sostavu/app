@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Alert, Button, Modal, Stack, Text } from '@mantine/core';
 import { IconCamera } from '@tabler/icons-react';
 
-import type { LabelPhoto } from '../model/photo';
+import type { LabelPhoto } from '@/features/check';
+
 import { encodePhoto } from '../model/prepare';
 import styles from './photo-picker.module.css';
 

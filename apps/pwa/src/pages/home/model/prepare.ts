@@ -1,5 +1,6 @@
+import type { LabelPhoto } from '@/features/check';
+
 import { PhotoError, checkSource, dimensions, maxUpload } from './photo';
-import type { LabelPhoto } from './photo';
 
 export async function encodePhoto(
   source: HTMLImageElement | HTMLVideoElement,

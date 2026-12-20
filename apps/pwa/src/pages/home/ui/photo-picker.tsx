@@ -14,10 +14,11 @@ import {
 } from '@mantine/core';
 import { IconCamera, IconPhoto, IconTrash, IconZoomIn } from '@tabler/icons-react';
 
+import type { LabelPhoto } from '@/features/check';
+
 import { record } from '@/shared/analytics';
 
 import { PhotoError, acceptedTypes } from '../model/photo';
-import type { LabelPhoto } from '../model/photo';
 import { preparePhoto } from '../model/prepare';
 import { Camera } from './camera';
 import { LabelGuide } from './label-guide';
@@ -58,6 +59,7 @@ function Preview({ photo }: { photo: LabelPhoto }) {
         opened={zoom}
         onClose={() => setZoom(false)}
         title="Проверьте, что состав читается"
+        closeButtonProps={{ 'aria-label': 'Закрыть фото' }}
         size="xl"
         centered
       >
