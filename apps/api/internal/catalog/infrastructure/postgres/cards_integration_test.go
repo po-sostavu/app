@@ -45,10 +45,10 @@ func TestCatalogPostgres(t *testing.T) {
 		t.Fatal("catalog order or evidence")
 	}
 	original := []string{"Aqua", "Sodium Laureth Sulfate", "Parfum"}
-	if len(query.Select(cards, original, "Мне нужен шампунь без отдушек", 0).Candidates()) != 0 {
+	if len(query.Select(cards, original, "Мне нужен шампунь без отдушек", query.Budget{}).Candidates()) != 0 {
 		t.Fatal("all demo products declare perfume")
 	}
-	selection := query.Select(cards, original, "Без SLES", 1000)
+	selection := query.Select(cards, original, "Без SLES", query.Budget{Ceiling: 1000})
 	candidates := selection.Candidates()
 	if len(candidates) != 2 || candidates[0].ID != 4 || candidates[1].ID != 9 {
 		t.Fatal("budget and missing price")

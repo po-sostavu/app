@@ -56,7 +56,7 @@ func (p Personal) Assess(ctx context.Context, profile domain.Profile, common dom
 		cards = nil
 	}
 
-	selection := query.Select(cards, names, profile.Preferences, profile.Budget)
+	selection := query.Select(cards, names, profile.Preferences, query.Budget{Ceiling: profile.Budget})
 	in := Evaluation{Preferences: profile.Preferences, Ingredients: slices.Clone(common.Ingredients), Candidates: selection.Candidates()}
 	opinion, err := p.Model.Evaluate(ctx, in)
 	if err != nil {
