@@ -39,10 +39,10 @@ export function sameBudget(left: Budget, right: Budget): boolean {
   return left.length === right.length && left.every((item) => right.includes(item));
 }
 
-export function budgetLabel(value: Budget): string {
-  return !value.length || value.length === budgetOptions.length
-    ? 'Все ценовые категории'
-    : value.map((option) => categoryLabels[option]).join(' · ');
+export function selectCategory(budget: Budget, category: PriceCategory, checked: boolean): Budget {
+  return budgetOptions.filter((option) =>
+    option === category ? checked : budget.includes(option),
+  );
 }
 
 export function preferencesError(text: string) {

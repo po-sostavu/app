@@ -1,5 +1,5 @@
 .picker {
-  padding: clamp(16px, 4vw, 24px);
+  padding: clamp(14px, 4vw, 20px);
   border-radius: 20px;
   background: var(--app-surface);
 }
@@ -20,8 +20,8 @@
   align-items: center;
   text-align: left;
   gap: 8px;
-  padding: 12px clamp(10px, 2.7vw, 16px);
-  min-height: 68px;
+  padding: 9px clamp(10px, 2.7vw, 16px);
+  min-height: 63px;
   border-radius: 14px;
   border: 1px solid var(--mantine-color-default-border);
   background: var(--app-surface);

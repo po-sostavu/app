@@ -1,5 +1,5 @@
 export {
-  budgetLabel,
+  selectCategory,
   budgetOptions,
   categoryLabels,
   sameBudget,

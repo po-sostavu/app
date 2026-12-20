@@ -1,12 +1,7 @@
 .panel {
   background: var(--app-surface);
   border-radius: 20px;
-  padding: clamp(16px, 4vw, 24px);
-}
-.heading {
-  font-size: 1.1875rem;
-  font-weight: 740;
-  letter-spacing: -0.025em;
+  padding: clamp(14px, 4vw, 20px);
 }
 .counter {
   font-variant-numeric: tabular-nums;
@@ -17,7 +12,7 @@
 }
 .track {
   margin-top: 6px;
-  height: 8px;
+  height: 6px;
   background: var(--app-tint);
   border-radius: 8px;
   overflow: hidden;
@@ -26,22 +21,4 @@
   height: 100%;
   border-radius: inherit;
   background: var(--app-accent);
-}
-.link {
-  color: var(--app-accent);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 48px;
-  margin-top: 14px;
-  margin-bottom: -10px;
-  padding-top: 6px;
-  border-top: 1px solid var(--mantine-color-default-border);
-  font-size: 0.9375rem;
-  font-weight: 700;
-}
-@media (hover: hover) {
-  .link:hover {
-    text-decoration: underline;
-  }
 }

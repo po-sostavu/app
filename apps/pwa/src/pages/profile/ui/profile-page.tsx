@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 
 import {
+  ActionIcon,
   Alert,
   Button,
   Group,
@@ -26,6 +27,7 @@ import {
   maxPreferences,
   preferencesError,
   sameBudget,
+  selectCategory,
   useProfile,
 } from '@/entities/profile';
 import type { Budget, Profile } from '@/entities/profile';
@@ -63,6 +65,7 @@ export function ProfilePage() {
   }
 
   const values = draft ?? currentValues(profile);
+  const length = [...values.preferences].length;
   const stale = values.revision !== (profile?.revision ?? null);
   const error = preferencesError(values.preferences);
   const changed =
@@ -121,41 +124,63 @@ export function ProfilePage() {
   }
 
   return (
-    <Stack className={styles.profile} gap="lg">
-      <Title order={1} className={styles.title}>
-        Мой профиль
-      </Title>
+    <Stack className={styles.profile} gap="md">
+      <Group justify="space-between" gap="xs">
+        <Title order={1} className={styles.title}>
+          Мой профиль
+        </Title>
+        {profile && (
+          <ActionIcon
+            size={44}
+            variant="subtle"
+            color="red"
+            aria-label="Удалить профиль"
+            title="Удалить профиль"
+            disabled={busy || stale}
+            onClick={() => {
+              setDraft(values);
+              setConfirming(true);
+            }}
+          >
+            <IconTrash size={20} aria-hidden="true" />
+          </ActionIcon>
+        )}
+      </Group>
       <Paper component="form" onSubmit={submit} className={styles.card}>
         <Stack gap="md">
           <div>
             <Textarea
               id="preferences"
               label="Что для вас важно?"
-              description="Не указывайте имя, контакты и другие личные данные."
-              placeholder="Например, ищу шампунь без отдушки для сухих волос"
+              description="Не указывайте личные данные."
+              placeholder="Например, для сухих волос, без отдушки"
               value={values.preferences}
               onChange={(event) => edit({ preferences: event.currentTarget.value })}
               disabled={busy}
-              rows={3}
+              autosize
+              minRows={2}
+              maxRows={6}
               maxLength={maxPreferences * 2}
               size="md"
               radius="md"
               autoComplete="off"
-              error={checked || [...values.preferences].length > maxPreferences ? error : null}
+              error={checked || length > maxPreferences ? error : null}
               classNames={{
                 label: styles.label,
                 description: styles.description,
                 input: styles.input,
               }}
             />
-            <Text size="xs" ta="right" mt="xs" c="dimmed">
-              {[...values.preferences].length} / {maxPreferences}
-            </Text>
+            {length >= maxPreferences - 100 && (
+              <Text size="xs" ta="right" mt="xs" c="dimmed">
+                {length} / {maxPreferences}
+              </Text>
+            )}
           </div>
           <fieldset className={styles.fieldset} disabled={busy} aria-describedby="price-help">
             <legend className={styles.label}>Ценовые категории</legend>
             <Text id="price-help" size="sm" c="dimmed" className={styles.description}>
-              Можно выбрать несколько. Без отметок учтём все категории.
+              Сравниваем цены за 100 мл. Без отметок учтём все категории.
             </Text>
             <div className={styles.choices}>
               {budgetOptions.map((option) => (
@@ -166,11 +191,8 @@ export function ProfilePage() {
                     value={option}
                     checked={values.budget.includes(option)}
                     onChange={(event) => {
-                      const checked = event.currentTarget.checked;
                       edit({
-                        budget: budgetOptions.filter((code) =>
-                          code === option ? checked : values.budget.includes(code),
-                        ),
+                        budget: selectCategory(values.budget, option, event.currentTarget.checked),
                       });
                     }}
                   />
@@ -220,8 +242,8 @@ export function ProfilePage() {
             {updateResult && (
               <Text c="dimmed" size="sm">
                 {online
-                  ? 'Обновим оценку бесплатно. Для этого передадим ваши пожелания и составы внешнему сервису. Фото уже не нужно.'
-                  : 'Профиль сохранится без сети. Обновить оценку бесплатно можно будет на экране анализа, когда появится интернет.'}
+                  ? 'Пересчёт бесплатный. Внешний сервис получит пожелания и составы без фото.'
+                  : 'Профиль сохранится без сети. Бесплатный пересчёт будет доступен при подключении.'}
               </Text>
             )}
             {profile && !changed && !stale ? (
@@ -250,21 +272,6 @@ export function ProfilePage() {
           Только в этом браузере
         </Text>
       </Group>
-      {profile && (
-        <Button
-          variant="subtle"
-          color="red"
-          size="sm"
-          leftSection={<IconTrash size={18} aria-hidden="true" />}
-          disabled={busy || stale}
-          onClick={() => {
-            setDraft(values);
-            setConfirming(true);
-          }}
-        >
-          Удалить профиль
-        </Button>
-      )}
       <Modal
         opened={confirming}
         onClose={() => !busy && setConfirming(false)}

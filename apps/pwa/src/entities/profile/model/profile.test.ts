@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest';
 
 import {
   ProfileConflict,
-  budgetLabel,
   nextProfile,
   preferencesError,
   profileFrom,
+  selectCategory,
 } from './profile';
 
 const value = { preferences: 'Без отдушек', budget: ['affordable', 'premium'] } as const;
@@ -56,9 +56,16 @@ describe('Профиль гостя', () => {
     expect(
       nextProfile(first, first.revision, { ...value, budget: ['premium', 'affordable'] }),
     ).toBe(first);
-    expect(budgetLabel(first.budget)).toBe('Доступный · Премиальный');
-    expect(budgetLabel([])).toBe('Все ценовые категории');
-    expect(budgetLabel(['affordable', 'premium', 'luxury', 'midrange'])).toBe(budgetLabel([]));
+    expect(first.budget).toEqual(['affordable', 'premium']);
+  });
+
+  it('позволяет снять все отметки и выбрать категории в любом порядке без повторов', () => {
+    const both = selectCategory(['premium'], 'affordable', true);
+    expect(both).toEqual(['affordable', 'premium']);
+    expect(selectCategory(both, 'premium', true)).toEqual(both);
+    const last = selectCategory(both, 'affordable', false);
+    expect(last).toEqual(['premium']);
+    expect(selectCategory(last, 'premium', false)).toEqual([]);
   });
 
   it('меняет ревизию только при смене входных данных', () => {
