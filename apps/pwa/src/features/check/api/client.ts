@@ -1,7 +1,9 @@
+import type { PriceCategory } from '@/shared/api';
+
 import { isBalance, isResult, object } from '../model/contract';
 import type { Balance, Result } from '../model/contract';
 
-export type Input = { preferences: string; budget: number };
+export type Input = { preferences: string; budget: readonly PriceCategory[] };
 export type Upload = Input & { photo: Blob };
 export type Reply = Result | null;
 
@@ -147,7 +149,7 @@ export function apiClient(base: string, transport: typeof fetch = fetch) {
       const body = JSON.stringify({
         source_key: source,
         preferences: input.preferences,
-        budget: input.budget,
+        price_categories: input.budget,
       });
       return readReply(request('/recalculations', 'POST', signal, body, key));
     },
@@ -155,7 +157,7 @@ export function apiClient(base: string, transport: typeof fetch = fetch) {
       const form = new FormData();
       form.set('photo', input.photo, 'label.jpg');
       form.set('preferences', input.preferences);
-      form.set('budget', String(input.budget));
+      form.set('price_categories', JSON.stringify(input.budget));
       return readReply(request('/checks', 'POST', signal, form, key));
     },
     status(key: string, signal: AbortSignal) {
