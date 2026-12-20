@@ -105,7 +105,7 @@ export function ProfilePage() {
         setFailure(
           remove
             ? 'Не удалось удалить профиль. Попробуйте ещё раз.'
-            : 'Не удалось сохранить профиль. Проверьте доступ к хранилищу браузера и повторите попытку.',
+            : 'Не удалось сохранить профиль. Разрешите сохранять данные сайта и попробуйте ещё раз.',
         );
       }
     } finally {
@@ -217,7 +217,7 @@ export function ProfilePage() {
             {updateResult && (
               <Text c="dimmed" size="sm">
                 {online
-                  ? 'Бесплатно обновим оценку и подбор. OpenAI получит новые предпочтения и составы шампуней. Фото не отправляем.'
+                  ? 'Обновим оценку бесплатно. Для этого передадим ваши пожелания и составы внешнему сервису. Фото уже не нужно.'
                   : 'Профиль сохранится без сети. Обновить оценку бесплатно можно будет на экране анализа, когда появится интернет.'}
               </Text>
             )}
@@ -241,15 +241,11 @@ export function ProfilePage() {
           </Stack>
         </Stack>
       </Paper>
-      <Group align="flex-start" wrap="nowrap" gap="md">
-        <IconDeviceMobile size={24} stroke={1.6} aria-hidden="true" style={{ flexShrink: 0 }} />
-        <Stack gap="xs">
-          <Text fw={650}>Только в этом браузере</Text>
-          <Text c="dimmed" size="sm">
-            Очистка данных сайта удалит профиль. При проверке сервер получит ваш запрос и бюджет.
-            OpenAI получит предпочтения и составы шампуней для оценки и сравнения.
-          </Text>
-        </Stack>
+      <Group justify="center" gap="xs" c="dimmed" wrap="nowrap">
+        <IconDeviceMobile size={20} stroke={1.6} aria-hidden="true" />
+        <Text size="sm" fw={550}>
+          Только в этом браузере
+        </Text>
       </Group>
       {profile && (
         <Button

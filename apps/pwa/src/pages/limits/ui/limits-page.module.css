@@ -32,13 +32,3 @@
   color: var(--app-accent);
   flex-shrink: 0;
 }
-@media (min-width: 62em) {
-  .layout {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: 32px;
-  }
-  .rules,
-  .pack {
-    padding: 26px;
-  }
-}

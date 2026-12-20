@@ -94,8 +94,8 @@ export function LimitsPage() {
             <Group align="flex-start" gap="sm" wrap="nowrap">
               <IconInfoCircle size={21} stroke={1.7} className={styles.icon} aria-hidden="true" />
               <Text size="sm" c="dimmed">
-                Счётчик привязан к cookie этого браузера. Если её удалить, начнётся новая гостевая
-                сессия.
+                Профиль и остаток доступны в этом браузере. Если очистить данные сайта, они станут
+                недоступны.
               </Text>
             </Group>
           </Stack>

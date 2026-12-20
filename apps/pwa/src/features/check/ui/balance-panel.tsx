@@ -13,7 +13,7 @@ function explain(error: Problem) {
   switch (error) {
     case 'cookie':
     case 'session_required':
-      return 'Для учёта проверок разрешите cookie для этого сайта.';
+      return 'Чтобы видеть остаток, разрешите браузеру сохранять данные сайта.';
     case 'unsupported':
       return 'Сервис пока не поддерживает учёт проверок.';
     case 'timeout':
