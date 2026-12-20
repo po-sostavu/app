@@ -1,0 +1,72 @@
+package command
+
+import (
+	"bytes"
+	"errors"
+	"image"
+	"image/jpeg"
+	_ "image/png"
+	"sync/atomic"
+)
+
+const MaxPhotoBytes = 960 << 10
+
+var (
+	ErrPhoto     = errors.New("invalid photo")
+	ErrPhotoBusy = errors.New("busy decoding photo")
+)
+
+// Photo contains only validated pixels, never the source file or EXIF.
+type Photo struct{ jpeg []byte }
+
+func (p Photo) JPEG() []byte { return p.jpeg }
+func (p *Photo) Clear()      { clear(p.jpeg); p.jpeg = nil }
+
+// PhotoReader bounds peak decoder memory in this process. Provider quotas are
+// independent and must be enforced across all application instances.
+type PhotoReader struct{ busy atomic.Bool }
+
+func (d *PhotoReader) Read(mime string, data []byte) (Photo, error) {
+	if len(data) == 0 || len(data) > MaxPhotoBytes {
+		return Photo{}, ErrPhoto
+	}
+	if !d.busy.CompareAndSwap(false, true) {
+		return Photo{}, ErrPhotoBusy
+	}
+	defer d.busy.Store(false)
+	cfg, kind, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil || kind != "jpeg" && kind != "png" || "image/"+kind != mime ||
+		cfg.Width < 200 || cfg.Height < 200 || max(cfg.Width, cfg.Height) < 480 ||
+		max(cfg.Width, cfg.Height) > 2400 || cfg.Width*cfg.Height > 3600000 {
+		return Photo{}, ErrPhoto
+	}
+	img, _, err := image.Decode(bytes.NewReader(data))
+	if err != nil || img.Bounds().Dx() != cfg.Width || img.Bounds().Dy() != cfg.Height {
+		return Photo{}, ErrPhoto
+	}
+	if !hasContrast(img) {
+		return Photo{}, ErrPhoto
+	}
+	var b bytes.Buffer
+	if jpeg.Encode(&b, img, &jpeg.Options{Quality: 90}) != nil || b.Len() > 3<<20 {
+		return Photo{}, ErrPhoto
+	}
+	return Photo{jpeg: b.Bytes()}, nil
+}
+
+// Only reject near-uniform frames here. Legibility and coverage require OCR.
+func hasContrast(m image.Image) bool {
+	bounds := m.Bounds()
+	lo, hi := uint32(65535), uint32(0)
+	for y := bounds.Min.Y; y < bounds.Max.Y; y += 4 {
+		for x := bounds.Min.X; x < bounds.Max.X; x += 4 {
+			r, g, b, _ := m.At(x, y).RGBA()
+			v := (299*r + 587*g + 114*b) / 1000
+			lo, hi = min(lo, v), max(hi, v)
+			if hi-lo > 4096 {
+				return true
+			}
+		}
+	}
+	return false
+}
