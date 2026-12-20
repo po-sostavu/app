@@ -15,7 +15,8 @@ import type { Ticket } from './ticket';
 import { balanceKey, refreshBalance, useAllowance } from './use-allowance';
 
 export type LabelFrame = Readonly<{ blob: Blob; width: number; height: number }>;
-export type LabelPhoto = Readonly<{ original: LabelFrame; upload: LabelFrame }>;
+export type LabelCrop = Readonly<{ x: number; y: number; width: number; height: number }>;
+export type LabelPhoto = Readonly<{ original: LabelFrame; upload: LabelFrame; crop?: LabelCrop }>;
 type Attempt = { ticket: Ticket; repeat: boolean; signal: AbortSignal };
 
 const resultKey = (key?: string) => ['check', key] as const;
