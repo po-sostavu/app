@@ -49,6 +49,7 @@ export function HomePage() {
     busy,
     ticket,
     result,
+    original,
     forget,
     code,
     outdated,
@@ -56,7 +57,7 @@ export function HomePage() {
     canReassess,
     allowance,
   } = useCheck();
-  if (result) return <Answer result={result} reset={forget} />;
+  if (result) return <Answer result={result} original={original} reset={forget} />;
   const showPicker = !ticket || !!photo;
   const needsUpdate = profile && outdated && canReassess && !code;
   const limitError = code === 'limit_exhausted';

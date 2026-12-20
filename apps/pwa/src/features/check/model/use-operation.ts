@@ -14,7 +14,8 @@ import { expired } from './ticket';
 import type { Ticket } from './ticket';
 import { balanceKey, refreshBalance, useAllowance } from './use-allowance';
 
-export type LabelPhoto = Readonly<{ blob: Blob; width: number; height: number }>;
+export type LabelFrame = Readonly<{ blob: Blob; width: number; height: number }>;
+export type LabelPhoto = Readonly<{ original: LabelFrame; upload: LabelFrame }>;
 type Attempt = { ticket: Ticket; repeat: boolean; signal: AbortSignal };
 
 const resultKey = (key?: string) => ['check', key] as const;
@@ -32,6 +33,7 @@ export function useOperation() {
   const client = useQueryClient();
   const { data: profile } = useProfile();
   const [photo, setPhoto] = useState<LabelPhoto | null>(null);
+  const [original, setOriginal] = useState<LabelFrame | null>(null);
   const [ticket, setTicket] = useState(restoreTicket);
   const active = useRef<AbortController | null>(null);
   const remember = useCallback((value: Ticket | null) => {
@@ -59,7 +61,7 @@ export function useOperation() {
       const result = await transmit(next, repeat, signal, api, (key) => {
         if (next.source) return api.recalculate(values, next.source, key, signal);
         if (!photo) throw new Failure('invalid_photo');
-        return api.check({ ...values, photo: photo.blob }, key, signal);
+        return api.check({ ...values, photo: photo.upload.blob }, key, signal);
       });
       if (signal.aborted) return;
       if (result) {
@@ -102,6 +104,8 @@ export function useOperation() {
     active.current?.abort();
     active.current = null;
     resetPost();
+    setPhoto(null);
+    setOriginal(null);
     remember(null);
     client.removeQueries({ queryKey: ['check'] });
   }, [client, remember, resetPost]);
@@ -112,7 +116,10 @@ export function useOperation() {
   useEffect(() => {
     if (!ticket) return;
     const timeout = setTimeout(
-      () => void client.invalidateQueries({ queryKey: resultKey(ticket.key) }),
+      () => {
+        setOriginal(null);
+        void client.invalidateQueries({ queryKey: resultKey(ticket.key) });
+      },
       Math.max(0, ticket.started + 86400000 - Date.now()),
     );
     return () => clearTimeout(timeout);
@@ -129,8 +136,12 @@ export function useOperation() {
   if (profile === null && ticket) {
     setTicket(null);
     setPhoto(null);
+    setOriginal(null);
+  } else if (ticket && status.data && photo) {
+    // Drop the transport copy after success. No photo is stored in the ticket.
+    setOriginal(expired(ticket) ? null : photo.original);
+    setPhoto(null);
   }
-  if (ticket && status.data && photo) setPhoto(null);
 
   const busy = post.isPending || status.isFetching;
   const problem = post.error ?? status.error;
@@ -186,6 +197,7 @@ export function useOperation() {
 
   return {
     photo,
+    original: result ? original : null,
     choose,
     ticket,
     result,

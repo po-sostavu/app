@@ -11,6 +11,7 @@ export function Feedback({ online }: { online: boolean }) {
     busy,
     sending,
     photo,
+    choose,
     code,
     ticket,
     forget,
@@ -96,7 +97,7 @@ export function Feedback({ online }: { online: boolean }) {
               {!reshoot && (
                 <Group gap="sm">
                   {newAttempt(code) && ticket ? (
-                    <Button size="sm" onClick={forget} variant="default">
+                    <Button size="sm" onClick={() => choose(photo)} variant="default">
                       {photo ? 'Вернуться к фото' : 'К новой проверке'}
                     </Button>
                   ) : (

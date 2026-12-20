@@ -5,7 +5,7 @@ import { IconCamera } from '@tabler/icons-react';
 
 import type { LabelPhoto } from '@/features/check';
 
-import { encodePhoto } from '../model/prepare';
+import { capturePhoto } from '../model/prepare';
 import styles from './photo-picker.module.css';
 
 export function Camera({
@@ -81,7 +81,7 @@ export function Camera({
               onClick={() => {
                 const video = ref.current;
                 if (!video || !video.videoWidth) return;
-                onPhoto(encodePhoto(video, video.videoWidth, video.videoHeight));
+                onPhoto(capturePhoto(video));
                 onClose();
               }}
             >

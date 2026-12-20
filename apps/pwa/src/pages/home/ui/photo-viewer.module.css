@@ -1,0 +1,115 @@
+.preview {
+  display: grid;
+  width: 100%;
+  height: clamp(190px, 32vh, 340px);
+  place-items: center;
+  background: light-dark(#eef5e9, #20372e);
+  color: light-dark(var(--mantine-color-eco-8), #bcdfc9);
+  border-radius: 16px;
+  overflow: hidden;
+  position: relative;
+  cursor: zoom-in;
+}
+.preview img {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.preview span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  position: absolute;
+  bottom: 10px;
+  right: 10px;
+  background: rgba(20, 43, 32, 0.88);
+  color: white;
+  border-radius: 20px;
+  padding: 8px 14px;
+  font-weight: 650;
+  font-size: 0.875rem;
+}
+
+.original {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  border-radius: 12px;
+  align-self: flex-start;
+  font-size: 0.9375rem;
+  font-weight: 690;
+  cursor: zoom-in;
+}
+.original img {
+  width: 72px;
+  height: 50px;
+  object-fit: cover;
+  border-radius: 10px;
+  border: 1px solid var(--mantine-color-default-border);
+  background: white;
+}
+.original svg {
+  color: var(--signal, var(--app-accent));
+  flex-shrink: 0;
+}
+@media (hover: hover) {
+  .original:hover {
+    text-decoration: underline;
+  }
+}
+.viewer {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  padding-top: env(safe-area-inset-top);
+  padding-inline: max(0px, env(safe-area-inset-left)) max(0px, env(safe-area-inset-right));
+}
+.header {
+  flex-shrink: 0;
+  padding-block: 8px;
+  min-height: 60px;
+}
+.close {
+  min-width: 44px;
+  min-height: 44px;
+}
+.body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+}
+.viewport {
+  background: light-dark(#eef1ed, #111b17);
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  align-items: flex-start;
+  outline-offset: -4px;
+}
+.viewport img {
+  display: block;
+  flex-shrink: 0;
+  margin: auto;
+  max-width: none;
+  height: auto;
+  background: white;
+}
+.tools {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 10px 12px max(10px, env(safe-area-inset-bottom));
+}
+.scale {
+  min-width: 68px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  font-weight: 650;
+}
