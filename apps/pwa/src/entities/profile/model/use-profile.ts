@@ -2,6 +2,8 @@ import { useEffect } from 'react';
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 
+import { record } from '@/shared/analytics';
+
 import type { Preferences } from './profile';
 import { accessProfile } from './storage';
 
@@ -37,6 +39,7 @@ export function useProfile() {
 
   async function changeProfile(revision: string | null, value: Preferences | null) {
     const profile = await accessProfile({ revision, value });
+    record({ kind: value ? 'profile_saved' : 'profile_deleted' });
     await client.cancelQueries({ queryKey: profileKey });
     client.setQueryData(profileKey, profile);
     const channel = profileChannel();
