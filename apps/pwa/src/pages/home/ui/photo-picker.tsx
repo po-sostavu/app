@@ -14,7 +14,7 @@ import {
 } from '@mantine/core';
 import { IconCamera, IconPhoto, IconTrash, IconZoomIn } from '@tabler/icons-react';
 
-import type { LabelPhoto } from '@/features/check';
+import type { LabelFrame, LabelPhoto } from '@/features/check';
 
 import { record } from '@/shared/analytics';
 
@@ -31,7 +31,7 @@ type Props = {
   onPreparing?: (busy: boolean) => void;
 };
 
-function Preview({ photo }: { photo: LabelPhoto }) {
+function Preview({ photo }: { photo: LabelFrame }) {
   const [zoom, setZoom] = useState(false);
   const image = useCallback(
     (element: HTMLImageElement | null) => {
@@ -154,7 +154,7 @@ export function PhotoPicker({ photo, onChange, disabled = false, onPreparing }: 
         <Camera onClose={() => setCamera(false)} onPhoto={(value) => void choose(value)} />
       )}
       {photo ? (
-        <Preview photo={photo} />
+        <Preview photo={photo.upload} />
       ) : (
         <div className={styles.art}>
           <LabelGuide />
@@ -204,7 +204,8 @@ export function PhotoPicker({ photo, onChange, disabled = false, onPreparing }: 
       {photo ? (
         <Group justify="space-between" gap="xs">
           <Text size="sm" c="dimmed">
-            {photo.width} × {photo.height} · {Math.ceil(photo.blob.size / 1024)} КБ
+            {photo.upload.width} × {photo.upload.height} ·{' '}
+            {Math.ceil(photo.upload.blob.size / 1024)} КБ
           </Text>
           <Button
             color="red"
