@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
-	"time"
 
 	"github.com/po-sostavu/app/apps/api/internal/analysis/domain"
 	tracking "github.com/po-sostavu/app/apps/api/internal/tracking/application"
@@ -19,53 +18,33 @@ type Request struct {
 
 // A Permit belongs to a single execution, including the attempt's start time.
 type Permit struct {
-	request Request
-	started time.Time
+	request   Request
+	operation domain.Operation
 }
 
 // Begin returns either an exclusive permit or the completed response to replay.
 func (l Ledger) Begin(ctx context.Context, r Request) (Permit, *Document, error) {
-	var permit Permit
-	var replay *Document
 	if r.Session == (Session{}) {
-		return permit, nil, ErrSession
+		return Permit{}, nil, ErrSession
 	}
 	if !ValidKey(r.Key) {
-		return permit, nil, ErrInvalidKey
+		return Permit{}, nil, ErrInvalidKey
 	}
-	if r.Kind != Check && r.Kind != Recalculate {
-		return permit, nil, ErrKeyConflict
-	}
-	var rejected bool
-	err := l.Store.Update(ctx, r.Session.Owner(), r.Key, func(g Locked) (*Change, error) {
-		permit, replay, rejected = Permit{}, nil, false
-		if e := g.Prior; e != nil {
-			if e.Kind != r.Kind || e.Fingerprint != r.Fingerprint {
-				return nil, ErrKeyConflict
-			}
-			var err error
-			replay, err = openResult(r.Session, r.Key, *e)
-			return nil, err
-		}
-		if g.Busy {
-			return nil, ErrBusy
-		}
-		e := Entry{Kind: r.Kind, Fingerprint: r.Fingerprint, State: Running, Started: g.Now}
-		if r.Kind == Check && g.Balance.Empty() {
-			e.State, e.Failure, rejected = Failed, ErrNoChecks, true
-		} else {
-			permit = Permit{request: r, started: g.Now}
-		}
-		return &Change{Operation: e, Balance: g.Balance}, nil
-	})
+	change, err := l.Store.Update(ctx, r.Session.Owner(), r.Key, Write{Decide: func(a domain.Account) (domain.Posting, error) {
+		return a.Reserve(r.Kind, r.Fingerprint)
+	}})
 	if err != nil {
 		return Permit{}, nil, err
 	}
-	if rejected {
-		tracking.Record(tracking.Start(ctx, l.Events, tracking.Check), tracking.Finished{Outcome: tracking.LimitReached})
-		return Permit{}, nil, ErrNoChecks
+	if change.Replay {
+		replay, err := openResult(r.Session, r.Key, Entry{Operation: change.Operation, Sealed: change.Sealed})
+		return Permit{}, replay, err
 	}
-	return permit, replay, nil
+	if change.Operation.Failure != "" {
+		tracking.Record(tracking.Start(ctx, l.Events, tracking.Check), tracking.Finished{Outcome: tracking.LimitReached})
+		return Permit{}, nil, change.Operation.Failure
+	}
+	return Permit{request: r, operation: change.Operation}, nil, nil
 }
 
 func (l Ledger) Result(ctx context.Context, s Session, key string) (*Document, error) {
@@ -88,17 +67,17 @@ func associatedData(key string, doc Document) []byte {
 }
 
 func openResult(s Session, key string, e Entry) (*Document, error) {
-	if e.Kind == Activate {
+	if e.Kind == domain.Activate {
 		return nil, ErrNotFound
 	}
 	switch e.State {
-	case Running:
+	case domain.Running:
 		return nil, ErrRunning
-	case Unknown:
+	case domain.Unknown:
 		return nil, ErrUnknown
-	case Failed:
+	case domain.Failed:
 		return nil, e.Failure
-	case Completed:
+	case domain.Completed:
 		if e.Sealed == nil {
 			return nil, errors.New("missing receipt")
 		}
@@ -126,7 +105,7 @@ func (l Ledger) Complete(ctx context.Context, p Permit, result Document) error {
 		return err
 	}
 	result.Body = box.Seal(nil, nil, result.Body, associatedData(p.request.Key, result))
-	return l.finish(ctx, p, Completed, "", &result)
+	return l.finish(ctx, p, "", &result)
 }
 
 func (l Ledger) Fail(ctx context.Context, p Permit, reason Problem, uncertain bool) error {
@@ -134,36 +113,24 @@ func (l Ledger) Fail(ctx context.Context, p Permit, reason Problem, uncertain bo
 		return errors.New("missing failure code")
 	}
 	if uncertain {
-		return l.finish(ctx, p, Unknown, ErrUnknown, nil)
+		reason = ErrUnknown
 	}
-	return l.finish(ctx, p, Failed, reason, nil)
+	return l.finish(ctx, p, reason, nil)
 }
 
-func (l Ledger) finish(ctx context.Context, p Permit, state State, reason Problem, doc *Document) error {
+func (l Ledger) finish(ctx context.Context, p Permit, reason Problem, doc *Document) error {
 	r := p.request
-	if p.started.IsZero() {
+	if p.operation.Started.IsZero() {
 		return ErrUnknown
 	}
-	var debit domain.Debit
-	err := l.Store.Update(ctx, r.Session.Owner(), r.Key, func(g Locked) (*Change, error) {
-		e := g.Prior
-		if e == nil || e.State != Running || !e.Started.Equal(p.started) || e.Kind != r.Kind || e.Fingerprint != r.Fingerprint {
-			return nil, ErrUnknown
-		}
-		b := g.Balance
-		if state == Completed && r.Kind == Check {
-			var err error
-			b, debit, err = b.Spend()
-			if err != nil {
-				return nil, err
-			}
-		}
-		next := *e
-		next.State, next.Failure, next.Debit, next.Sealed = state, reason, debit, doc
-		return &Change{Operation: next, Balance: b}, nil
+	posted, err := l.Store.Update(ctx, r.Session.Owner(), r.Key, Write{
+		Decide: func(a domain.Account) (domain.Posting, error) {
+			return a.Settle(p.operation, reason)
+		},
+		Sealed: doc,
 	})
-	if err == nil && debit != "" {
-		tracking.Record(ctx, tracking.Debit{Demo: debit == domain.PackDebit})
+	if err == nil && posted.Operation.Debit != "" {
+		tracking.Record(ctx, tracking.Debit{Demo: posted.Operation.Debit == domain.PackDebit})
 	}
 	return err
 }

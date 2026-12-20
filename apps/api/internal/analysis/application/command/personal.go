@@ -12,7 +12,7 @@ import (
 )
 
 type Catalog interface {
-	Cards(context.Context, time.Time) ([]query.Card, error)
+	Select(context.Context, time.Time, query.Criteria) (query.Selection, error)
 }
 
 type Personal struct {
@@ -47,18 +47,17 @@ func (p Personal) Assess(ctx context.Context, profile domain.Profile, common dom
 		return Comparison{}, ErrInvalidOutput
 	}
 	lookup, cancel := context.WithTimeout(ctx, 2*time.Second)
-	cards, catalogErr := p.Catalog.Cards(lookup, time.Now())
+	selection, catalogErr := p.Catalog.Select(lookup, time.Now(), query.Criteria{
+		Original: names, Preferences: profile.Preferences,
+		Budget: query.Budget{Ceiling: profile.Budget, Categories: profile.Categories},
+	})
 	cancel()
 	if err := ctx.Err(); err != nil {
 		return Comparison{}, err
 	}
 	if catalogErr != nil {
-		cards = nil
+		selection = query.Selection{Missing: true}
 	}
-
-	selection := query.Select(cards, names, profile.Preferences, query.Budget{
-		Ceiling: profile.Budget, Categories: profile.Categories,
-	})
 	in := Evaluation{Preferences: profile.Preferences, Ingredients: slices.Clone(common.Ingredients), Candidates: selection.Candidates()}
 	opinion, err := p.Model.Evaluate(ctx, in)
 	if err != nil {
@@ -90,6 +89,6 @@ func (p Personal) Assess(ctx context.Context, profile domain.Profile, common dom
 	alternatives, incomplete := selection.Rank(matches)
 	return Comparison{
 		Common: common, Assessment: opinion.Assessment, Alternatives: alternatives,
-		Incomplete: incomplete || len(matches) != len(opinion.Matches) || catalogErr != nil || len(cards) == 0,
+		Incomplete: incomplete || len(matches) != len(opinion.Matches) || selection.Missing,
 	}, nil
 }

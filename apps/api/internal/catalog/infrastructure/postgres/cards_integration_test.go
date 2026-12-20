@@ -45,13 +45,18 @@ func TestCatalogPostgres(t *testing.T) {
 		t.Fatal("catalog order or evidence")
 	}
 	original := []string{"Aqua", "Sodium Laureth Sulfate", "Parfum"}
-	if len(query.Select(cards, original, "Мне нужен шампунь без отдушек", query.Budget{}).Candidates()) != 0 {
+	search := query.Catalog{Source: catalog}
+	noPerfume, err := search.Select(ctx, date, query.Criteria{Original: original, Preferences: "Мне нужен шампунь без отдушек"})
+	if err != nil || noPerfume.Missing || len(noPerfume.Candidates()) != 0 {
 		t.Fatal("all demo products declare perfume")
 	}
 	if query.Conflict(cards[6].Components, "без сульфатов") != "Sodium Coceth Sulfate" || query.Conflict(cards[6].Components, "без SLS и SLES") != "" {
 		t.Fatal("coceth sulfate in the seventh card")
 	}
-	selection := query.Select(cards, original, "Без SLES", query.Budget{Ceiling: 1000})
+	selection, err := search.Select(ctx, date, query.Criteria{Original: original, Preferences: "Без SLES", Budget: query.Budget{Ceiling: 1000}})
+	if err != nil || selection.Missing {
+		t.Fatalf("no selection: %v", err)
+	}
 	candidates := selection.Candidates()
 	if len(candidates) != 2 || candidates[0].ID != 4 || candidates[1].ID != 9 {
 		t.Fatal("budget and missing price")

@@ -15,6 +15,7 @@ import (
 	"github.com/po-sostavu/app/apps/api/internal/analysis/infrastructure/openai"
 	ledgerdb "github.com/po-sostavu/app/apps/api/internal/analysis/infrastructure/postgres"
 	analysishttp "github.com/po-sostavu/app/apps/api/internal/analysis/transport/http"
+	"github.com/po-sostavu/app/apps/api/internal/catalog/application/query"
 	catalogdb "github.com/po-sostavu/app/apps/api/internal/catalog/infrastructure/postgres"
 	"github.com/po-sostavu/app/apps/api/internal/platform/config"
 	"github.com/po-sostavu/app/apps/api/internal/platform/httpserver"
@@ -75,7 +76,8 @@ func run() int {
 	commonStore := ledgerdb.Common{DB: db, Timeout: cfg.Database.QueryTimeout}
 	client := openai.New(cfg.AI)
 	shared := command.Shared{Store: commonStore, Model: client}
-	personal := command.Personal{Shared: shared, Catalog: catalogdb.Catalog{DB: db}, Model: client}
+	catalog := query.Catalog{Source: catalogdb.Catalog{DB: db}}
+	personal := command.Personal{Shared: shared, Catalog: catalog, Model: client}
 	jobs := command.NewJobs(ledger, client, personal, ledgerdb.Capacity{DB: db, Timeout: cfg.Database.QueryTimeout})
 	analysishttp.RegisterChecks(app, jobs)
 	defer func() {
