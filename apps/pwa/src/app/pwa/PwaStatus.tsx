@@ -4,6 +4,8 @@ import { Alert, Button, Group, Stack } from '@mantine/core';
 import { IconRefresh, IconWifiOff } from '@tabler/icons-react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 
+import { useCheck } from '@/features/check';
+
 function subscribeOnline(listener: () => void) {
   window.addEventListener('online', listener);
   window.addEventListener('offline', listener);
@@ -14,6 +16,7 @@ function subscribeOnline(listener: () => void) {
 }
 
 export function PwaStatus() {
+  const { busy, photo } = useCheck();
   const online = useSyncExternalStore(
     subscribeOnline,
     () => navigator.onLine,
@@ -37,11 +40,16 @@ export function PwaStatus() {
       )}
       {needRefresh && (
         <Alert color="eco" title="Доступна новая версия" icon={<IconRefresh size={20} />}>
-          Обновление перезагрузит приложение.
+          {busy
+            ? 'Обновить приложение можно после завершения проверки.'
+            : photo
+              ? 'При обновлении выбранное фото будет удалено.'
+              : 'Обновление перезагрузит приложение.'}
           <Group mt="md" gap="sm">
             <Button
               size="sm"
               loading={updating}
+              disabled={busy}
               onClick={() => {
                 setUpdateFailed(false);
                 setUpdating(true);

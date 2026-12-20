@@ -1,0 +1,28 @@
+.title {
+  font-size: clamp(1.7rem, 5vw, 2.25rem);
+  font-weight: 750;
+  letter-spacing: -0.04em;
+}
+.card {
+  padding: clamp(14px, 4vw, 24px);
+  background: light-dark(white, var(--mantine-color-dark-7));
+  border-radius: 20px;
+}
+.profile {
+  display: grid;
+  align-items: center;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  padding: 13px 15px;
+  gap: 12px;
+  border-radius: 16px;
+  background: light-dark(var(--mantine-color-eco-1), #23382d);
+  color: var(--mantine-color-text);
+  overflow-wrap: anywhere;
+}
+.feedback {
+  scroll-margin-block: 16px;
+  overflow-wrap: anywhere;
+}
+.title[tabindex='-1']:focus {
+  outline: none;
+}
