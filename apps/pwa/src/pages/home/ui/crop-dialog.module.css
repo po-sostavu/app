@@ -1,0 +1,24 @@
+.footer {
+  padding: 12px 12px max(12px, env(safe-area-inset-bottom));
+}
+.warning {
+  color: light-dark(#924104, #ffcb88);
+  margin: 0 auto 10px;
+}
+.tools {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: center;
+  max-width: 480px;
+  margin: auto;
+}
+.tools button {
+  flex: 1;
+  padding-inline: 8px;
+}
+@media (max-height: 29rem) {
+  .footer {
+    padding-block: 6px max(6px, env(safe-area-inset-bottom));
+  }
+}
