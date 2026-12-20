@@ -1,20 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
 
-import {
-  Alert,
-  Button,
-  Group,
-  Loader,
-  Modal,
-  Stack,
-  Text,
-  Title,
-  UnstyledButton,
-} from '@mantine/core';
-import { IconCamera, IconPhoto, IconTrash, IconZoomIn } from '@tabler/icons-react';
+import { Alert, Button, Group, Loader, Stack, Text, Title } from '@mantine/core';
+import { IconCamera, IconPhoto, IconTrash } from '@tabler/icons-react';
 
-import type { LabelFrame, LabelPhoto } from '@/features/check';
+import type { LabelPhoto } from '@/features/check';
 
 import { record } from '@/shared/analytics';
 
@@ -23,6 +13,7 @@ import { preparePhoto } from '../model/prepare';
 import { Camera } from './camera';
 import { LabelGuide } from './label-guide';
 import styles from './photo-picker.module.css';
+import { PhotoViewer } from './photo-viewer';
 
 type Props = {
   photo: LabelPhoto | null;
@@ -30,51 +21,6 @@ type Props = {
   disabled?: boolean;
   onPreparing?: (busy: boolean) => void;
 };
-
-function Preview({ photo }: { photo: LabelFrame }) {
-  const [zoom, setZoom] = useState(false);
-  const image = useCallback(
-    (element: HTMLImageElement | null) => {
-      if (!element) return;
-      const src = URL.createObjectURL(photo.blob);
-      element.src = src;
-      return () => URL.revokeObjectURL(src);
-    },
-    [photo],
-  );
-  return (
-    <>
-      <UnstyledButton
-        className={styles.preview}
-        onClick={() => setZoom(true)}
-        aria-label="Увеличить фото этикетки"
-      >
-        <img ref={image} alt="Выбранная этикетка шампуня" />
-        <span>
-          <IconZoomIn size={20} aria-hidden="true" />
-          Увеличить
-        </span>
-      </UnstyledButton>
-      <Modal
-        opened={zoom}
-        onClose={() => setZoom(false)}
-        title="Проверьте, что состав читается"
-        closeButtonProps={{ 'aria-label': 'Закрыть фото' }}
-        size="xl"
-        centered
-      >
-        <div
-          className={styles.zoom}
-          tabIndex={0}
-          role="region"
-          aria-label="Прокрутите, чтобы рассмотреть детали"
-        >
-          <img ref={image} alt="Этикетка в полном размере" />
-        </div>
-      </Modal>
-    </>
-  );
-}
 
 export function PhotoPicker({ photo, onChange, disabled = false, onPreparing }: Props) {
   const file = useRef<HTMLInputElement>(null);
@@ -154,7 +100,7 @@ export function PhotoPicker({ photo, onChange, disabled = false, onPreparing }: 
         <Camera onClose={() => setCamera(false)} onPhoto={(value) => void choose(value)} />
       )}
       {photo ? (
-        <Preview photo={photo.upload} />
+        <PhotoViewer frame={photo.upload} />
       ) : (
         <div className={styles.art}>
           <LabelGuide />
