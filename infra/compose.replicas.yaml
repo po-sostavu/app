@@ -1,0 +1,13 @@
+# Optional second API on the same local network and database.
+services:
+  peer:
+    extends:
+      file: compose.yaml
+      service: api
+    ports: !reset []
+  gateway:
+    environment:
+      API_UPSTREAMS: api:8081 peer:8081
+    depends_on:
+      peer:
+        condition: service_healthy

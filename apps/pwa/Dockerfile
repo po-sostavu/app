@@ -1,4 +1,4 @@
-FROM golang:1.27.4-alpine3.24@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS caddy-build
+FROM golang:1.27.5-alpine3.24@sha256:73ccbb50bd7aee45389a12248d61e76f144a841429551fd6208201b535b09868 AS caddy-build
 WORKDIR /src
 ENV CGO_ENABLED=0 GOTOOLCHAIN=local GOMAXPROCS=2
 COPY infra/caddy/go.mod infra/caddy/go.sum ./
@@ -24,6 +24,8 @@ RUN npm run build
 FROM caddy:2.11.9-alpine@sha256:0bbb055bda6793c999bde78b1b5ce3e89f829fb031af2cf50056ea1246559fee AS runtime
 COPY --from=caddy-build /out/caddy /usr/bin/caddy
 RUN apk add --no-cache 'zlib>=1.4-r0' \
+        'busybox>=1.37.0-r35' 'busybox-binsh>=1.37.0-r35' 'ssl_client>=1.37.0-r35' \
+        'libcrypto3>=3.5.10-r0' 'libssl3>=3.5.10-r0' \
     && addgroup -S -g 10001 pwa \
     && adduser -S -u 10001 -G pwa pwa \
     && chown -R pwa:pwa /data /config

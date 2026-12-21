@@ -2,12 +2,13 @@
 
 > Общий локальный запуск PWA, Go API и PostgreSQL через Docker Compose и Task.
 
-Единственный шлюз Caddy отдаёт PWA и направляет `/api` в Go API на одном локальном адресе. Конфигурация предназначена для разработки: внешний HTTPS и CD настраиваются отдельно. Продуктовые функции и подключение их к интерфейсу пока не реализованы.
+Единственный шлюз Caddy отдаёт PWA и направляет `/api` в Go API на одном локальном адресе. Конфигурация предназначена для разработки: внешний HTTPS и CD настраиваются отдельно. API поддерживает гостевую сессию, остатки, проверку шампуня и пересчёт оценки. Для распознавания нужны [параметры внешнего сервиса](../docs/recognition.md).
 
 ## Содержание
 
 - [Сервисы](#сервисы)
 - [Запуск](#запуск)
+- [Два экземпляра API](#два-экземпляра-api)
 - [Миграции](#миграции)
 - [Доступ к PostgreSQL](#доступ-к-postgresql)
 - [Остановка и данные](#остановка-и-данные)
@@ -32,12 +33,14 @@ API ждёт готовности PostgreSQL, шлюз — healthcheck API. `GET
 
 ## Запуск
 
-Нужны Docker с Compose v2, Linux containers и Task 3.54.0. Все команды выполняются из корня репозитория. Установка Task описана в [README API](../apps/api/README.md#требования). Ниже также приведён запуск напрямую через Compose.
+Нужны Docker с Compose v2.30 или новее, Linux containers и Task 3.54.0. Все команды выполняются из корня репозитория. Установка Task описана в [README API](../apps/api/README.md#требования). Ниже также приведён запуск напрямую через Compose.
 
-Создать `infra/.env` из [примера](.env.example):
+[Настройки модели](../docs/recognition.md) Compose берёт из `apps/api/.env` только для контейнера API. Если файла или ключа нет, внешние вызовы отключены. Подключение контейнера API к БД задаёт Compose.
+
+Если `infra/.env` ещё нет, создать его из [примера](.env.example)
 
 ```sh
-cp infra/.env.example infra/.env
+test -f infra/.env || cp infra/.env.example infra/.env
 ```
 
 Заполнить три пустых поля разными локальными паролями. Без паролей `task up` останавливается на проверке конфигурации до создания БД. `.env` исключён из Git. Для паролей с символом `$` использовать одинарные кавычки в env-файле, чтобы Compose не выполнил подстановку. Не публиковать вывод `docker compose config`: он содержит подставленные значения. Для проверки синтаксиса есть `config --quiet`.
@@ -73,7 +76,7 @@ docker compose --env-file infra/.env -f infra/compose.yaml exec -T gateway wget 
 docker compose --env-file infra/.env -f infra/compose.yaml exec -T gateway wget -q -T 5 -O /dev/null http://127.0.0.1:8080/api/readyz
 ```
 
-Открыть `http://127.0.0.1:8080`: доступны экраны PWA `/` и `/profile`. `http://127.0.0.1:8080/api/readyz` при доступной БД возвращает HTTP 200 и `{"status":"ok"}`. `--wait` проверяет контейнерные healthchecks, поэтому readiness отдельно проверяется через шлюз. Пока продуктовых миграций нет, команда миграции `up` сообщает об отсутствии новых миграций. Это нормальное состояние каркаса.
+Открыть `http://127.0.0.1:8080`: доступны экраны PWA `/`, `/profile` и `/limits`. `http://127.0.0.1:8080/api/readyz` при доступной БД возвращает HTTP 200 и `{"status":"ok"}`. `--wait` проверяет контейнерные healthchecks, поэтому readiness отдельно проверяется через шлюз. Первая миграция загружает [демонстрационный каталог](../docs/catalog.md). Повторная команда `up` пропускает уже применённые миграции.
 
 ```sh
 task check
@@ -90,6 +93,32 @@ task logs
 `DB_SSLMODE=disable` применяется только к этой локальной конфигурации. Для внешней БД нужна проверка TLS. Настройки окружения развёртывания определяются отдельно.
 
 Команды отдельных сервисов сохраняются: `task db:up`, `task migrate:up`, `task api:up`. Для другого env-файла передать `COMPOSE_ENV=путь/к/.env` любой инфраструктурной задаче Task. Общая остановка — `task down`.
+
+## Два экземпляра API
+
+Для проверки переключения в отдельном проекте Compose подключите `-f infra/compose.replicas.yaml` после основного файла. Используйте отдельные порты, пароли и данные. Выполните миграции один раз до запуска API. Рабочие контейнеры не меняйте. Обычный запуск остаётся с одним API.
+
+```sh
+docker compose -p posostavu-qa --env-file infra/.env.qa -f infra/compose.yaml -f infra/compose.replicas.yaml up -d --build --wait postgres
+docker compose -p posostavu-qa --env-file infra/.env.qa -f infra/compose.yaml -f infra/compose.replicas.yaml run --build --rm migrate up
+docker compose -p posostavu-qa --env-file infra/.env.qa -f infra/compose.yaml -f infra/compose.replicas.yaml up -d --build --wait api peer gateway
+```
+
+`infra/.env.qa` — локальные значения по образцу `.env.example`. Храните их вне Git. Обоим API по умолчанию доступен локальный `apps/api/.env`. Для испытания отказов отключите этот источник через отдельный тестовый override с `env_file: !reset []` у обоих сервисов. Используйте только синтетические данные и ответы тестового сервиса.
+
+Caddy по очереди выбирает готовые узлы из `API_UPSTREAMS`. Раз в секунду он проверяет `/readyz`. Сетевая ошибка исключает узел на три секунды. При остановке `api` ту же гостевую сессию обслужит `peer`. Публиковать его порт не требуется.
+
+На установку соединения в локальной сети отведено 650 мс. Если установить его не удалось, шлюз может ещё раз выбрать узел через 100 мс. Общий интервал выбора ограничен 1,3 с. После отправки запроса при обрыве связи [повтор разрешён](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy#load-balancing) только для GET и HEAD. Чтобы транспорт не воспроизвёл POST без тела с ключом идемпотентности, Caddy открывает новое соединение к API на каждый запрос. Ответы приложения, включая 409, передаются без повтора.
+
+Проверяйте переключение на отдельном стенде с двумя готовыми API.
+
+1. В одной гостевой сессии получите пакет. Сохраните ключ операции в памяти теста. Читайте `GET /api/v1/limits` через шлюз каждые 150 мс
+2. Не останавливая чтение, остановите `api`. Проверьте ответы 200 и неизменный остаток. Повторите покупку с прежним ключом и сверьте остаток отдельным GET
+3. Запустите узел. После его возврата в пул повторите проверку с остановкой `peer`
+4. При отключении обоих узлов проверьте 503 с `Cache-Control: no-store` и доступность PWA. Верните узлы и проверьте сессию ещё раз
+5. Если доступна только статика, проверьте `/livez` и `/readyz` каждого API напрямую. При отказе общей БД процессы могут работать без готовности принимать запросы
+
+В [production](../docs/cd.md) каждый цвет использует отдельный Caddyfile с одним API. Шлюз одного цвета не обращается к другому. Повторы с тем же ключом в любом окружении проверяет сервер через PostgreSQL.
 
 ## Миграции
 
@@ -137,7 +166,7 @@ docker compose --env-file infra/.env -f infra/compose.yaml down
 
 ## Образы
 
-Dockerfile API использует Go `1.27.3` для сборки и Alpine `3.24.4` для выполнения. Локальный образ PostgreSQL собирается из официального `18.6-alpine3.24` через [`postgres/Dockerfile`](postgres/Dockerfile). Эти базовые образы зафиксированы digest. В runtime API, миграций, PostgreSQL и шлюза устанавливается `zlib >= 1.4-r0`. Обновление образов проверяется сборкой и запуском. Локальные образы — `posostavu-api:local`, `posostavu-migrate:local`, `posostavu-postgres:local` и `posostavu-pwa:local`.
+Dockerfile API использует Go `1.27.5` для сборки и Alpine `3.24.4` для выполнения. Локальный образ PostgreSQL собирается из официального `18.6-alpine3.24` через [`postgres/Dockerfile`](postgres/Dockerfile). Эти базовые образы зафиксированы digest. В runtime API, миграций, PostgreSQL и шлюза устанавливается `zlib >= 1.4-r0`. Обновление образов проверяется сборкой и запуском. Локальные образы — `posostavu-api:local`, `posostavu-migrate:local`, `posostavu-postgres:local` и `posostavu-pwa:local`.
 
 ```sh
 docker build --target api -t posostavu-api:local apps/api
@@ -146,6 +175,6 @@ docker build --target runtime -t posostavu-postgres:local infra/postgres
 docker build -f apps/pwa/Dockerfile --target runtime -t posostavu-pwa:local .
 ```
 
-Контекст API и миграций — `apps/api`, PostgreSQL — `infra/postgres`. Dockerfile PostgreSQL не копирует локальные файлы, его `.dockerignore` исключает весь контекст. Скрипт инициализации ролей монтируется Compose только для чтения. Образ шлюза собирается существующим `apps/pwa/Dockerfile` из корня: Node.js собирает PWA, Caddy раздаёт статику и использует `infra/Caddyfile`. Отдельного Caddy в Go или второго веб-сервера нет. Корневой `.dockerignore` разрешает из `infra` только Caddyfile. Env-файлы не входят в образ.
+Контекст API и миграций — `apps/api`, PostgreSQL — `infra/postgres`. Dockerfile PostgreSQL не копирует локальные файлы, его `.dockerignore` исключает весь контекст. Скрипт инициализации ролей монтируется Compose только для чтения. Образ шлюза собирается существующим `apps/pwa/Dockerfile` из корня: Node.js собирает PWA, Caddy раздаёт статику и использует `infra/Caddyfile`. Отдельного Caddy в Go или второго веб-сервера нет. Корневой `.dockerignore` разрешает из `infra` только Caddyfile и файлы сборки в `caddy/`. Env-файлы не входят в образ.
 
-Базовые образы PWA и ограничения их аудита описаны в [отчёте каркаса PWA](../openspec/changes/bootstrap-pwa/security-audit.md). Эти находки остаются открытыми. Перед публикацией в интернете нужны отдельная серверная конфигурация и повторная оценка рисков.
+Базовые образы PWA и ограничения их аудита описаны в [отчёте каркаса PWA](../openspec/changes/bootstrap-pwa/security-audit.md). Исправления и результаты повторной проверки четырёх образов приведены в [отчёте по контейнерам](../docs/container-security.md). Для выкладки используется [production Compose](../docs/cd.md).

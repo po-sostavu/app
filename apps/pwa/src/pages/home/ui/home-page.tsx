@@ -1,28 +1,151 @@
-import { Button, Paper, Stack, Text, Title } from '@mantine/core';
-import { IconPhoto, IconScan } from '@tabler/icons-react';
+import { useState } from 'react';
+
+import { Anchor, Button, Paper, Stack, Text, Title } from '@mantine/core';
+import { useNetwork } from '@mantine/hooks';
+import { IconRefresh, IconScan, IconShoppingBag, IconUserCircle } from '@tabler/icons-react';
+import { Link } from 'react-router';
+
+import { useCheck } from '@/features/check';
+
+import { useProfile } from '@/entities/profile';
+
+import { record } from '@/shared/analytics';
+
+import { Answer } from './answer';
+import { Feedback } from './feedback';
+import styles from './home-page.module.css';
+import { PhotoPicker } from './photo-picker';
+
+function Disclosure() {
+  return (
+    <Text size="sm" c="dimmed" className={styles.privacy}>
+      Внешний сервис обработает фото, составы и пожелания. Он может хранить данные{' '}
+      <Anchor
+        href="https://developers.openai.com/api/docs/guides/your-data"
+        target="_blank"
+        rel="noopener noreferrer"
+        size="sm"
+        aria-label="до 30 дней. Условия и исключения, в новой вкладке"
+        underline="always"
+      >
+        до 30 дней
+      </Anchor>
+      .
+    </Text>
+  );
+}
 
 export function HomePage() {
+  const [preparing, setPreparing] = useState(false);
+  const { data: profile, isPending, isError } = useProfile();
+  const { online } = useNetwork();
+  const {
+    photo,
+    choose,
+    submit,
+    busy,
+    ticket,
+    result,
+    original,
+    forget,
+    code,
+    outdated,
+    reassess,
+    canReassess,
+    allowance,
+  } = useCheck();
+  if (result) return <Answer result={result} original={original} reset={forget} />;
+  const limitError = code === 'limit_exhausted';
+  const empty = allowance.exhausted || (limitError && !allowance.balance);
+  const ready = (!ticket && !code) || limitError;
+  const showPicker = !ticket || !!photo;
+  const canSend = !!(photo && profile && !empty && ready);
+
+  if (busy) return <Feedback online={online} />;
+
+  if (profile && outdated && canReassess && !code)
+    return (
+      <Stack className={styles.flow}>
+        <Title order={1} className={styles.title}>
+          Профиль изменился
+        </Title>
+        <Text>Внешний сервис учтёт новые пожелания и составы шампуней. Фото не понадобится.</Text>
+        <Button
+          onClick={() => reassess()}
+          disabled={!online}
+          leftSection={<IconRefresh size={20} aria-hidden="true" />}
+        >
+          Обновить оценку бесплатно
+        </Button>
+        <Button onClick={forget} variant="default">
+          К новой проверке
+        </Button>
+      </Stack>
+    );
+
   return (
-    <Stack gap="lg">
-      <Title order={1}>Анализ состава</Title>
-      <Paper p="lg">
-        <Stack gap="lg">
-          <IconScan size={32} stroke={1.5} color="var(--mantine-color-eco-6)" aria-hidden="true" />
-          <Title order={2} size="h3">
-            Новый анализ
-          </Title>
-          <Text id="analysis-unavailable" c="dimmed">
-            Анализ фотографий пока недоступен.
-          </Text>
-          <Button
-            disabled
-            fullWidth
-            mih={48}
-            leftSection={<IconPhoto size={20} />}
-            aria-describedby="analysis-unavailable"
-          >
-            Добавить фото
-          </Button>
+    <Stack className={styles.flow}>
+      <Paper className={styles.check} data-empty={!photo && showPicker}>
+        <Stack gap="sm">
+          {showPicker ? (
+            <PhotoPicker photo={photo} onChange={choose} onPreparing={setPreparing} />
+          ) : (
+            <Title order={1} className={styles.title}>
+              Проверка шампуня
+            </Title>
+          )}
+          {!limitError && <Feedback online={online} />}
+          {empty && (showPicker || limitError) ? (
+            <Button
+              component={Link}
+              to="/limits"
+              leftSection={<IconShoppingBag size={20} aria-hidden="true" />}
+              onClick={() => record({ kind: 'limits_opened' })}
+            >
+              {allowance.exhausted ? 'Проверки закончились. Выбрать пакет' : 'Уточнить остаток'}
+            </Button>
+          ) : (
+            canSend && (
+              <>
+                <Disclosure />
+                <Button
+                  leftSection={<IconScan size={20} aria-hidden="true" />}
+                  disabled={!online || preparing}
+                  onClick={submit}
+                >
+                  Проверить состав
+                </Button>
+              </>
+            )
+          )}
+          {limitError && !photo && (
+            <Button variant="default" onClick={forget}>
+              К новой проверке
+            </Button>
+          )}
+          {showPicker && !profile && !isPending && !empty && (
+            <>
+              {(photo || isError) && (
+                <Text ta="center" size="sm" c="dimmed">
+                  {isError
+                    ? 'Не удалось прочитать профиль. Откройте его и повторите попытку.'
+                    : 'Укажите в профиле, какой шампунь вы ищете. Снимок останется здесь.'}
+                </Text>
+              )}
+              <Button
+                component={Link}
+                to="/profile"
+                leftSection={<IconUserCircle size={20} aria-hidden="true" />}
+                variant={photo ? 'filled' : 'subtle'}
+                aria-disabled={preparing}
+                onClick={(event) => {
+                  if (preparing) event.preventDefault();
+                }}
+              >
+                {isError ? 'Открыть профиль' : 'Заполнить профиль'}
+              </Button>
+            </>
+          )}
         </Stack>
       </Paper>
     </Stack>

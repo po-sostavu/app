@@ -4,6 +4,8 @@ import type { ReactNode } from 'react';
 import { MantineProvider } from '@mantine/core';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
+import { CheckProvider } from '@/features/check';
+
 import { cssVariablesResolver, theme } from '../styles/theme';
 import { ErrorBoundary } from './ErrorBoundary';
 
@@ -16,10 +18,12 @@ export function AppProviders({ children }: { children: ReactNode }) {
     <MantineProvider
       theme={theme}
       cssVariablesResolver={cssVariablesResolver}
-      forceColorScheme="light"
+      defaultColorScheme="auto"
     >
       <ErrorBoundary>
-        <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+        <QueryClientProvider client={queryClient}>
+          <CheckProvider>{children}</CheckProvider>
+        </QueryClientProvider>
       </ErrorBoundary>
     </MantineProvider>
   );

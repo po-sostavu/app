@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"net/url"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -40,7 +42,38 @@ type HTTP struct {
 	Concurrency     int           `env:"HTTP_CONCURRENCY,default=1024"`
 }
 
+type AI struct {
+	Provider      string `env:"AI_PROVIDER,default=openai"`
+	BaseURL       string `env:"AI_BASE_URL,default=https://api.openai.com/v1"`
+	APIKey        string `env:"AI_API_KEY"`
+	OCRModel      string `env:"AI_OCR_MODEL,default=gpt-6-luna"`
+	AnalysisModel string `env:"AI_ANALYSIS_MODEL,default=gpt-6-luna"`
+}
+
+var modelName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$`)
+
+func (cfg AI) validate() error {
+	if cfg.Provider != "openai" {
+		return invalid("AI_PROVIDER")
+	}
+	u, err := url.Parse(cfg.BaseURL)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || u.RawPath != "" || strings.Contains(strings.TrimSuffix(strings.TrimRight(u.Path, "/"), "/responses"), "/responses") {
+		return invalid("AI_BASE_URL")
+	}
+	if strings.IndexFunc(cfg.APIKey, func(r rune) bool { return r < 33 || r > 126 }) != -1 {
+		return invalid("AI_API_KEY")
+	}
+	if !modelName.MatchString(cfg.OCRModel) {
+		return invalid("AI_OCR_MODEL")
+	}
+	if !modelName.MatchString(cfg.AnalysisModel) {
+		return invalid("AI_ANALYSIS_MODEL")
+	}
+	return nil
+}
+
 type Config struct {
+	AI       AI
 	Database Database
 	HTTP     HTTP
 	LogLevel slog.Level `env:"LOG_LEVEL,default=INFO"`
@@ -94,6 +127,9 @@ func load(ctx context.Context, lookuper envconfig.Lookuper) (Config, error) {
 		return Config{}, err
 	}
 	if err := cfg.Database.validate(); err != nil {
+		return Config{}, err
+	}
+	if err := cfg.AI.validate(); err != nil {
 		return Config{}, err
 	}
 	if err := cfg.HTTP.validate(); err != nil {

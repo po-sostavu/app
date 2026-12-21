@@ -38,13 +38,14 @@ var errNotReady = errors.New("service is not ready")
 
 func New(requestRoot context.Context, cfg config.HTTP, db Pinger, queryTimeout time.Duration, logger *slog.Logger) *fiber.App {
 	app := fiber.New(fiber.Config{
-		DisableStartupMessage: true,
-		ReadTimeout:           cfg.ReadTimeout,
-		WriteTimeout:          cfg.WriteTimeout,
-		IdleTimeout:           cfg.IdleTimeout,
-		BodyLimit:             cfg.BodyLimit,
-		Concurrency:           cfg.Concurrency,
-		ErrorHandler:          handleError,
+		DisableStartupMessage:        true,
+		DisablePreParseMultipartForm: true,
+		ReadTimeout:                  cfg.ReadTimeout,
+		WriteTimeout:                 cfg.WriteTimeout,
+		IdleTimeout:                  cfg.IdleTimeout,
+		BodyLimit:                    cfg.BodyLimit,
+		Concurrency:                  cfg.Concurrency,
+		ErrorHandler:                 handleError,
 	})
 	app.Use(func(c *fiber.Ctx) error {
 		id := rand.Text()
@@ -121,6 +122,11 @@ func handleError(c *fiber.Ctx, err error) error {
 			}
 		}
 	}
+	return RespondError(c, status, code, message)
+}
+
+// RespondError only accepts public codes and messages chosen by the transport.
+func RespondError(c *fiber.Ctx, status int, code, message string) error {
 	id := requestID(c)
 	c.Locals(errorCodeKey{}, code)
 	c.Set(fiber.HeaderXRequestID, id)

@@ -33,12 +33,17 @@ tasks:
   lint:
     desc: Проверить код закреплённым golangci-lint
     cmds:
-      - go tool '-modfile=tools/go.mod' golangci-lint run ./...
+      - go tool '-modfile=tools/go.mod' golangci-lint run --build-tags=integration ./...
 
   test:
     desc: Выполнить Go-тесты
     cmds:
       - go test ./...
+
+  test:integration:
+    desc: Проверить API на временной PostgreSQL с собранными образами CI
+    cmds:
+      - bash scripts/test-integration.sh
 
   test:race:
     desc: Проверить гонки памяти (нужны CGO и C-компилятор)

@@ -21,9 +21,22 @@
 	handle @api {
 		header >Cache-Control "no-store"
 		uri strip_prefix /api
-		reverse_proxy api:8081 {
+		reverse_proxy {$API_UPSTREAMS:api:8081} {
+			lb_policy round_robin
+			lb_retries 1
+			lb_try_duration 1300ms
+			lb_try_interval 100ms
+			lb_retry_match method GET HEAD
+			health_uri /readyz
+			health_status 200
+			health_interval 1s
+			health_timeout 1s
+			fail_duration 3s
+			max_fails 1
 			transport http {
-				dial_timeout 3s
+				# A reused connection can replay a bodyless POST with an Idempotency-Key.
+				keepalive off
+				dial_timeout 650ms
 				response_header_timeout 15s
 			}
 		}

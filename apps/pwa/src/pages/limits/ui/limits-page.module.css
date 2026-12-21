@@ -1,0 +1,5 @@
+.title {
+  font-size: clamp(1.6rem, 5vw, 2.25rem);
+  font-weight: 760;
+  letter-spacing: -0.04em;
+}

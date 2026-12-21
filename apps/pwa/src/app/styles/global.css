@@ -1,16 +1,52 @@
 html {
-  min-width: 320px;
+  scrollbar-gutter: stable;
   scroll-padding-top: calc(76px + env(safe-area-inset-top, 0px));
   scroll-padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px));
 }
+@supports not (scrollbar-gutter: stable) {
+  html {
+    overflow-y: scroll;
+  }
+}
 body {
   margin: 0;
+}
+/* The root already reserves the scrollbar, including while a modal is open. */
+html body[data-scroll-locked] {
+  margin-right: 0 !important;
 }
 #root {
   min-height: 100dvh;
 }
 
 :focus-visible {
-  outline: 2px solid var(--mantine-color-eco-6);
+  outline: 3px solid var(--app-focus);
   outline-offset: 4px;
+}
+
+:where(h1, h2, h3, p) {
+  overflow-wrap: anywhere;
+}
+.mantine-Button-label {
+  white-space: normal;
+  line-height: 1.25;
+}
+.mantine-Button-root:not([data-size^='compact']) {
+  height: auto;
+  padding-block: 0.6em;
+}
+.mantine-Modal-title {
+  font-size: 1.125rem;
+  font-weight: 720;
+  line-height: 1.4;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
 }

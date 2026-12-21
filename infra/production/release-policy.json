@@ -1,4 +1,4 @@
 {
   "rollback_compatible": true,
-  "scope": "Current application scaffold. Before release, verify additive migrations and both directions of PWA/API compatibility."
+  "scope": "0.4.1 with additive migrations 000001-000005 including purchase receipts. Tested PWA 0.1.0, 0.2.0 and 0.2.1 against the new API and the new PWA with API 0.2.1. Roll back to 0.2.1 without down migrations. Balances, profiles and receipts remain available on return to 0.4.1. See docs/mvp-acceptance.md."
 }

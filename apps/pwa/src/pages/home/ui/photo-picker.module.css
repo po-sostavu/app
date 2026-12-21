@@ -1,0 +1,63 @@
+.art {
+  display: grid;
+  width: 100%;
+  height: clamp(94px, min(29svh, 63vw), 248px);
+  place-items: center;
+  background: light-dark(#eaf2e8, #20372e);
+  color: light-dark(var(--mantine-color-eco-8), #bcdfc9);
+  border-radius: 22px;
+  overflow: hidden;
+}
+.art svg {
+  max-width: 420px;
+  padding: clamp(4px, 1.5svh, 14px);
+}
+.camera {
+  background: #182f25;
+  max-height: 55dvh;
+  width: 100%;
+  border-radius: 16px;
+}
+.title {
+  font-size: clamp(1.58rem, 5vw, 2rem);
+  line-height: 1.24;
+  letter-spacing: -0.035em;
+  font-weight: 760;
+  text-align: center;
+  text-wrap: balance;
+}
+.subtitle {
+  max-width: 22rem;
+  text-wrap: balance;
+  line-height: 1.4;
+}
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  justify-content: space-between;
+}
+.actions > button:not(:last-child) {
+  flex-grow: 1;
+  padding-inline: 5px;
+  font-size: 0.9375rem;
+  min-height: 44px;
+}
+.actions button :global(.mantine-Button-section) {
+  margin-inline: 3px;
+}
+@media (max-height: 38rem) {
+  .art {
+    height: clamp(74px, calc(100svh - 28.5rem), 145px);
+  }
+}
+@media (max-height: 27rem) {
+  .art {
+    display: none;
+  }
+}
+@media (max-width: 22rem) {
+  .actions > button:not(:last-child) {
+    font-size: 0.875rem;
+  }
+}

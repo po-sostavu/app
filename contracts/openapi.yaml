@@ -1,11 +1,10 @@
 openapi: 3.1.1
 info:
   title: ПоСоставу API
-  version: 0.0.0
+  version: 1.4.0
   description: |
-    Контракт технического каркаса. Реализованы только проверки жизни и готовности.
-    Продуктовые методы и идентификация пользователя добавляются отдельными изменениями.
-    Для будущих продуктовых методов принят путь /v1/... в Go и /api/v1/... через шлюз.
+    Гостевой режим ПоСоставу. Продуктовые методы доступны в Go по /v1 и через шлюз по /api/v1.
+    Изменяющие запросы выполняются из того же источника с X-PoSostavu. Защищённая cookie выдаётся сервером.
     Служебные /livez и /readyz не версионируются. Правила совместимости — docs/architecture.md, раздел 7.
     Неизвестные маршруты возвращают HTTP 404 с ErrorResponse и кодом not_found.
     Ошибки шлюза и сетевые ошибки находятся за пределами этого контракта приложения.
@@ -18,6 +17,10 @@ security: []
 tags:
   - name: Health
     description: Служебные проверки без доступа к пользовательским данным
+  - name: Guest
+    description: Остатки без регистрации и оплаты
+  - name: Analysis
+    description: Проверка шампуня и пересчёт оценки
 paths:
   /livez:
     get:
@@ -38,7 +41,7 @@ paths:
       description: |
         Проверяет PostgreSQL через PingContext с ограниченным временем ожидания.
         Ошибка или тайм-аут зависимости возвращают 503, процесс API продолжает работу.
-        Проверка не подтверждает наличие продуктовой схемы или готовность будущих OCR/ИИ-интеграций.
+        Проверка не подтверждает наличие продуктовой схемы или готовность внешнего сервиса анализа.
       responses:
         '200':
           $ref: '#/components/responses/Healthy'
@@ -60,7 +63,330 @@ paths:
                   request_id: server-generated-id
         default:
           $ref: '#/components/responses/Error'
+  /v1/session:
+    post:
+      tags: [Guest]
+      operationId: openSession
+      summary: Открыть или восстановить гостевую сессию
+      description: |
+        Без тела запроса. При действующей cookie возвращает остатки без изменений.
+        Если cookie недействительна или удалена, создаёт новую сессию с десятью проверками.
+        Для новой сессии устанавливает защищённую cookie на 180 дней. Профиль не передаётся.
+      parameters:
+        - $ref: '#/components/parameters/AppRequest'
+      responses:
+        '200':
+          description: Остатки текущей сессии
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+              description: Только для новой сессии. __Host-posostavu, Path=/, Secure, HttpOnly, SameSite=Strict, без Domain
+            X-Request-ID:
+              $ref: '#/components/headers/RequestID'
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Balance'
+        '400':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/limits:
+    get:
+      tags: [Guest]
+      operationId: getLimits
+      summary: Узнать остатки, дату обновления по Москве и доступные пакеты
+      security:
+        - GuestSession: []
+      responses:
+        '200':
+          $ref: '#/components/responses/Balance'
+        '401':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/packs:
+    post:
+      tags: [Guest]
+      operationId: purchasePack
+      summary: Подтвердить покупку пакета в пробном режиме
+      description: |
+        Принимает только идентификатор предложения из GET /v1/limits, без реквизитов и списания денег.
+        Сервер выбирает количество и стоимость по коду предложения. Остатки пакетов складываются.
+        Бесплатные проверки сохраняются и расходуются в первую очередь.
+        В течение 24 часов повтор возвращает исход операции, в том числе исходные остатки при начислении.
+        Для текущего состояния используйте GET /v1/limits. Неизвестное предложение даёт 400 invalid_pack.
+        Конфликты 409 — key_conflict, balance_full при переполнении либо balance_remaining при повторе прежнего отказа.
+      security:
+        - GuestSession: []
+      parameters:
+        - $ref: '#/components/parameters/AppRequest'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [offer_id]
+              properties:
+                offer_id:
+                  $ref: '#/components/schemas/OfferID'
+      responses:
+        '200':
+          $ref: '#/components/responses/Balance'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/demo-packs:
+    post:
+      tags: [Guest]
+      operationId: activateDemo
+      deprecated: true
+      summary: Активировать 20 демонстрационных проверок без оплаты
+      description: |
+        Для старых клиентов. Без тела запроса, соответствует checks-20-v1. Доступно, когда оба остатка нулевые. Сначала расходуется месячный остаток.
+        При смене месяца неиспользованные демопроверки сохраняются. После исчерпания можно активировать снова.
+        В течение 24 часов повтор возвращает исход операции, в том числе исходные остатки при активации.
+        Для текущего состояния используйте GET /v1/limits. Конфликты 409 — balance_remaining и key_conflict.
+      security:
+        - GuestSession: []
+      parameters:
+        - $ref: '#/components/parameters/AppRequest'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          $ref: '#/components/responses/Balance'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/checks:
+    post:
+      tags: [Analysis]
+      operationId: startCheck
+      summary: Отправить снимок этикетки и предпочтения
+      description: |
+        Всё тело до 1 МиБ. Один JPEG или PNG до 960 КиБ, каждая сторона от 200 до 2400 пикселей,
+        длинная сторона от 480 пикселей, всего до 3 600 000 пикселей. Требуется различимый текст.
+        По одному полю каждого вида. Бюджет в рублях, 0 без ограничения. Пустой профиль недопустим.
+        202 означает приём. Проверять итог через GET /v1/checks/{key}. На новый результат уходит одна проверка.
+        24 часа тот же ключ с теми же данными возвращает прежний результат или ошибку. Пока обработка идёт,
+        повтор POST возвращает 409 in_progress. При потере ответа сначала запросить статус, не менять ключ.
+      security:
+        - GuestSession: []
+      parameters:
+        - $ref: '#/components/parameters/AppRequest'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [photo, preferences]
+              oneOf:
+                - required: [price_categories]
+                - required: [budget]
+              properties:
+                photo:
+                  type: string
+                  format: binary
+                preferences:
+                  $ref: '#/components/schemas/Preferences'
+                price_categories:
+                  type: string
+                  description: Список ценовых категорий в формате JSON. Пустой список включает все категории
+                  maxLength: 256
+                  contentMediaType: application/json
+                  contentSchema:
+                    $ref: '#/components/schemas/PriceCategories'
+                  example: '["affordable","premium"]'
+                budget:
+                  deprecated: true
+                  type: string
+                  enum: ['0', '500', '1000', '2000', '5000']
+            encoding:
+              photo:
+                contentType: image/jpeg, image/png
+      responses:
+        '200':
+          $ref: '#/components/responses/Result'
+        '202':
+          $ref: '#/components/responses/Processing'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '502':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/recalculations:
+    post:
+      tags: [Analysis]
+      operationId: recalculate
+      summary: Пересчитать оценку с новым профилем без списания
+      description: |
+        Источник — результат текущего гостя за последние 24 часа. Нужен совместимый общий разбор.
+        Новая операция получает собственный ключ, отличный от source_key. Повторы и чтение результата
+        работают так же, как при новой проверке. Тело до 8192 байт. OCR и общий разбор не запускаются.
+      security:
+        - GuestSession: []
+      parameters:
+        - $ref: '#/components/parameters/AppRequest'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [source_key, preferences]
+              oneOf:
+                - required: [price_categories]
+                - required: [budget]
+              properties:
+                source_key:
+                  $ref: '#/components/schemas/OperationKey'
+                preferences:
+                  $ref: '#/components/schemas/Preferences'
+                price_categories:
+                  $ref: '#/components/schemas/PriceCategories'
+                budget:
+                  deprecated: true
+                  type: integer
+                  enum: [0, 500, 1000, 2000, 5000]
+      responses:
+        '200':
+          $ref: '#/components/responses/Result'
+        '202':
+          $ref: '#/components/responses/Processing'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '502':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/checks/{key}:
+    get:
+      tags: [Analysis]
+      operationId: getCheck
+      summary: Открыть статус или итог своей проверки либо пересчёта
+      description: |
+        Ответ доступен только в той же сессии 24 часа с начала обработки. Чтение не расходует проверки.
+        Для чужого и отсутствующего ключа ответ одинаков. При unknown_outcome нет подтверждения успеха,
+        запрещено автоматически запускать повторную проверку.
+        При dependency_unavailable повторите чтение с тем же ключом. Код processing_failed означает
+        сохранённую ошибку без списания. Новую проверку можно начать явно, с новым ключом.
+      security:
+        - GuestSession: []
+      parameters:
+        - in: path
+          name: key
+          required: true
+          schema:
+            $ref: '#/components/schemas/OperationKey'
+      responses:
+        '200':
+          $ref: '#/components/responses/Result'
+        '202':
+          $ref: '#/components/responses/Processing'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '502':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
 components:
+  securitySchemes:
+    GuestSession:
+      type: apiKey
+      in: cookie
+      name: __Host-posostavu
+  parameters:
+    AppRequest:
+      in: header
+      name: X-PoSostavu
+      required: true
+      description: Маркер приложения. Origin при наличии должен соответствовать адресу сервиса
+      schema:
+        type: string
+        const: '1'
+    IdempotencyKey:
+      in: header
+      name: Idempotency-Key
+      required: true
+      description: Случайный UUID v4 в нижнем регистре. Один ключ на логическое действие гостя. Окно повтора 24 часа
+      schema:
+        $ref: '#/components/schemas/OperationKey'
   headers:
     RequestID:
       description: Серверный идентификатор запроса. Входящий X-Request-ID не используется
@@ -73,6 +399,46 @@ components:
         type: string
         const: no-store
   responses:
+    Processing:
+      description: Работа принята, итог ещё не подтверждён
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestID'
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+        Retry-After:
+          description: Задержка до следующего чтения в секундах
+          schema: { type: integer, const: 1 }
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [state]
+            additionalProperties: false
+            properties:
+              state: { type: string, const: processing }
+    Result:
+      description: Подтверждённая оценка и варианты сравнения на момент проверки
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestID'
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Result'
+    Balance:
+      description: Остатки сессии на момент операции
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestID'
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Balance'
     Healthy:
       description: Проверка успешна
       headers:
@@ -88,10 +454,12 @@ components:
             status: ok
     Error:
       description: |
-        Безопасная ошибка приложения. Возможные соответствия HTTP-статусу:
-        400 bad_request; 404 not_found; 405 method_not_allowed;
-        408 или 504 request_timeout; 413 payload_too_large; 431 headers_too_large;
-        500 internal_error; 503 dependency_unavailable или service_unavailable.
+        Код ошибки, безопасное сообщение и идентификатор запроса.
+        400 bad_request, invalid_profile или invalid_key, 401 session_required, 403 origin_denied,
+        404 not_found или result_not_found, 405 method_not_allowed, 408 или 504 request_timeout,
+        409 key_conflict, operation_busy, in_progress, unknown_outcome, common_unavailable, limit_exhausted, balance_full или balance_remaining,
+        413 payload_too_large, 422 invalid_photo или unreadable_label, 429 capacity_full, 431 headers_too_large,
+        500 internal_error, 502 analysis_invalid, 503 provider_unavailable, processing_failed, dependency_unavailable или service_unavailable.
         Транспорт может закрыть соединение без JSON-ответа при нарушении протокола.
       headers:
         X-Request-ID:
@@ -103,6 +471,175 @@ components:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
   schemas:
+    OperationKey:
+      type: string
+      pattern: '^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$'
+    PriceCategory:
+      type: string
+      enum: [affordable, midrange, premium, luxury]
+    PriceCategories:
+      type: array
+      description: Порядок не влияет на подбор. Пустой список и все четыре категории снимают ограничение
+      maxItems: 4
+      uniqueItems: true
+      items:
+        $ref: '#/components/schemas/PriceCategory'
+    Preferences:
+      type: string
+      minLength: 1
+      maxLength: 500
+      description: Текст предпочтений без пробелов по краям
+    Evidence:
+      type: object
+      additionalProperties: false
+      required: [reason, fact]
+      properties:
+        reason: { type: string, minLength: 1 }
+        fact: { type: string, minLength: 1 }
+    Argument:
+      type: object
+      additionalProperties: false
+      required: [reason, basis, fact]
+      properties:
+        reason: { type: string, minLength: 1 }
+        basis:
+          type: string
+          enum: [listed, not_listed]
+          description: Название найдено или в списке нет известного обозначения
+        fact: { type: string, minLength: 1 }
+    Ingredient:
+      type: object
+      additionalProperties: false
+      required: [name, role]
+      properties:
+        name: { type: string, minLength: 1 }
+        role: { type: string, minLength: 1 }
+    Alternative:
+      type: object
+      additionalProperties: false
+      required: [id, title, volume_ml, shop, url, checked_on, price_rub, price_verified, indexed, stock, components, fit, reason, fact]
+      properties:
+        id: { type: integer, minimum: 1 }
+        title: { type: string, minLength: 1 }
+        volume_ml: { type: integer, minimum: 1 }
+        shop: { type: string, minLength: 1 }
+        url: { type: string, format: uri, pattern: '^https://' }
+        checked_on: { type: string, format: date }
+        price_rub: { type: [integer, 'null'], minimum: 1 }
+        price_verified: { type: boolean }
+        price_category:
+          $ref: '#/components/schemas/PriceCategory'
+        adjacent_category:
+          type: boolean
+          description: Предложение из соседней категории с сильным совпадением по составу
+          default: false
+        indexed:
+          type: boolean
+          description: Сведения доступны только в поисковой выдаче
+        stock: { type: string, enum: [in_stock, unknown] }
+        components:
+          type: array
+          minItems: 1
+          items: { type: string, minLength: 1 }
+        fit: { type: string, enum: [strong, partial] }
+        reason: { type: string, minLength: 1 }
+        fact: { type: string, minLength: 1 }
+    Result:
+      type: object
+      additionalProperties: false
+      required: [verdict, conclusion, reasons, summary, common_reasons, ingredients, label, cautions, limitations, alternatives, incomplete]
+      properties:
+        verdict: { type: string, enum: [suitable, unsuitable, unclear] }
+        conclusion: { type: string, minLength: 1 }
+        reasons:
+          type: array
+          maxItems: 3
+          items:
+            $ref: '#/components/schemas/Argument'
+        summary: { type: string, minLength: 1 }
+        common_reasons:
+          type: array
+          minItems: 1
+          maxItems: 3
+          items:
+            $ref: '#/components/schemas/Evidence'
+        ingredients:
+          type: array
+          minItems: 3
+          maxItems: 80
+          items:
+            $ref: '#/components/schemas/Ingredient'
+        label:
+          type: string
+          minLength: 1
+          description: Исходный текст списка с этикетки
+        cautions:
+          type: array
+          maxItems: 4
+          items:
+            $ref: '#/components/schemas/Evidence'
+        limitations:
+          type: array
+          minItems: 1
+          maxItems: 6
+          items: { type: string, minLength: 1 }
+        alternatives:
+          type: array
+          maxItems: 3
+          items:
+            $ref: '#/components/schemas/Alternative'
+        incomplete:
+          type: boolean
+          description: Часть вариантов не проверена или каталог недоступен
+    OfferID:
+      type: string
+      enum: [checks-5-v1, checks-10-v1, checks-20-v1]
+    PackOffer:
+      type: object
+      additionalProperties: false
+      required: [id, checks, price_rub, payment]
+      properties:
+        id:
+          $ref: '#/components/schemas/OfferID'
+        checks:
+          type: integer
+          enum: [5, 10, 20]
+        price_rub:
+          type: integer
+          minimum: 1
+        payment:
+          type: string
+          const: test
+          description: Пробная оплата без списания денег и ввода реквизитов
+    Balance:
+      type: object
+      additionalProperties: false
+      required: [free, paid, demo, reset_at, offers]
+      properties:
+        free:
+          type: integer
+          minimum: 0
+          maximum: 10
+        paid:
+          type: integer
+          minimum: 0
+          maximum: 32767
+          description: Остаток проверок после пробной оплаты
+        offers:
+          type: array
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/PackOffer'
+        demo:
+          deprecated: true
+          description: Тот же остаток, что в paid. Значения не суммируются
+          type: integer
+          minimum: 0
+          maximum: 32767
+        reset_at:
+          type: string
+          format: date-time
+          description: Первое число следующего месяца в 00:00 по Москве
     StatusResponse:
       type: object
       additionalProperties: false
@@ -125,6 +662,26 @@ components:
               type: string
               enum:
                 - bad_request
+                - invalid_key
+                - session_required
+                - origin_denied
+                - balance_remaining
+                - balance_full
+                - invalid_pack
+                - invalid_profile
+                - operation_busy
+                - in_progress
+                - unknown_outcome
+                - result_not_found
+                - limit_exhausted
+                - common_unavailable
+                - invalid_photo
+                - unreadable_label
+                - capacity_full
+                - analysis_invalid
+                - provider_unavailable
+                - processing_failed
+                - key_conflict
                 - not_found
                 - method_not_allowed
                 - request_timeout

@@ -1,0 +1,115 @@
+.result {
+  overflow-wrap: anywhere;
+}
+.verdict {
+  --signal: var(--app-accent);
+  padding: clamp(16px, 4vw, 28px);
+  border-radius: 22px;
+  background: var(--app-tint);
+}
+.verdict[data-verdict='unsuitable'] {
+  background: var(--app-warm);
+  --signal: var(--app-amber);
+}
+.verdict[data-verdict='unclear'] {
+  background: var(--app-cool);
+  --signal: var(--app-blue);
+}
+.conclusion {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.conclusion svg {
+  color: var(--signal);
+  flex-shrink: 0;
+  margin-top: 3px;
+  width: clamp(26px, 5vw, 36px);
+  height: auto;
+}
+.conclusion h1 {
+  font-size: clamp(1.37rem, 5.7vw, 2rem);
+}
+.breakdown {
+  background: var(--app-surface);
+  border-radius: 18px;
+  border: 1px solid var(--mantine-color-default-border);
+}
+.item {
+  border-color: var(--mantine-color-default-border);
+}
+.item:last-child {
+  border-bottom: 0;
+}
+.item:first-child .control {
+  border-radius: 17px 17px 0 0;
+}
+.item:last-child .control {
+  border-radius: 0 0 17px 17px;
+}
+.control {
+  min-height: 54px;
+  color: var(--mantine-color-text);
+  padding-inline: clamp(12px, 4vw, 20px);
+}
+.control:focus-visible {
+  outline-offset: -3px;
+}
+.label {
+  padding-block: 12px;
+  font-weight: 690;
+  line-height: 1.35;
+}
+.icon {
+  color: var(--app-accent);
+  margin-inline-end: 10px;
+}
+.caution {
+  color: var(--app-amber);
+}
+.evidence {
+  padding-inline-start: 14px;
+  border-inline-start: 3px solid var(--signal, var(--app-accent));
+}
+.evidence strong {
+  color: var(--mantine-color-text);
+}
+.list {
+  margin: 0;
+}
+.list div {
+  border-top: 1px solid var(--mantine-color-default-border);
+  padding-block: 14px;
+}
+.list div:last-child {
+  padding-bottom: 0;
+}
+.list dt {
+  font-weight: 730;
+  line-height: 1.45;
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+.list dt span {
+  min-width: 28px;
+  line-height: 28px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  background: var(--app-tint);
+  color: var(--app-accent);
+  border-radius: 9px;
+  font-size: 0.8125rem;
+}
+.list dd {
+  margin: 3px 0 0 40px;
+  color: var(--mantine-color-dimmed);
+  font-size: 0.9375rem;
+}
+.raw {
+  border-top: 1px solid var(--mantine-color-default-border);
+  padding-top: 8px;
+}
+.raw p {
+  white-space: pre-wrap;
+}
