@@ -2,7 +2,6 @@ import { useEffect, useRef } from 'react';
 
 import { Accordion, Button, Paper, Stack, Text, Title } from '@mantine/core';
 import {
-  IconChevronDown,
   IconCircleCheck,
   IconCircleMinus,
   IconHelpCircle,
@@ -13,6 +12,8 @@ import {
 } from '@tabler/icons-react';
 
 import type { LabelFrame, Result } from '@/features/check';
+
+import { Disclosure } from '@/shared/ui';
 
 import { Alternatives } from './alternatives';
 import styles from './answer.module.css';
@@ -57,14 +58,9 @@ function Ingredients({ result }: { result: Result }) {
           </div>
         ))}
       </dl>
-      <details className={styles.raw}>
-        <summary>
-          Текст с этикетки <IconChevronDown size={18} aria-hidden="true" className={styles.arrow} />
-        </summary>
-        <Text size="sm" mt="sm">
-          {result.label}
-        </Text>
-      </details>
+      <Disclosure label="Текст с этикетки" className={styles.raw}>
+        <Text size="sm">{result.label}</Text>
+      </Disclosure>
     </Stack>
   );
 }
@@ -75,7 +71,6 @@ function Breakdown({ result, limits }: { result: Result; limits: Result['limitat
     <Accordion
       multiple
       order={2}
-      transitionDuration={0}
       classNames={{
         root: styles.breakdown,
         item: styles.item,

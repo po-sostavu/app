@@ -1,9 +1,11 @@
 import { ActionIcon, Button, Group, Stack, Text, Title } from '@mantine/core';
 import { useNetwork } from '@mantine/hooks';
-import { IconChevronDown, IconRefresh, IconScan } from '@tabler/icons-react';
+import { IconRefresh, IconScan } from '@tabler/icons-react';
 import { Link } from 'react-router';
 
 import { BalancePanel, useCheck } from '@/features/check';
+
+import { Disclosure } from '@/shared/ui';
 
 import styles from './limits-page.module.css';
 import { PackPicker } from './pack-picker';
@@ -41,12 +43,8 @@ export function LimitsPage() {
           {result ? 'Вернуться к результату' : 'К анализу состава'}
         </Button>
       )}
-      <details className={styles.rules}>
-        <summary>
-          Как списываются проверки
-          <IconChevronDown size={18} aria-hidden="true" />
-        </summary>
-        <Stack gap="sm" mt="xs">
+      <Disclosure label="Как списываются проверки">
+        <Stack gap="sm">
           <Text>
             За новый результат списываем одну проверку. Сначала расходуются бесплатные, затем
             оплаченные.
@@ -64,7 +62,7 @@ export function LimitsPage() {
             недоступны.
           </Text>
         </Stack>
-      </details>
+      </Disclosure>
     </Stack>
   );
 }

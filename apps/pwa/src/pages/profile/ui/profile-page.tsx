@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 
 import {
@@ -15,7 +15,14 @@ import {
   Title,
 } from '@mantine/core';
 import { useNetwork } from '@mantine/hooks';
-import { IconCheck, IconDeviceMobile, IconScan, IconTrash } from '@tabler/icons-react';
+import {
+  IconArrowsVertical,
+  IconCheck,
+  IconDeviceMobile,
+  IconFold,
+  IconScan,
+  IconTrash,
+} from '@tabler/icons-react';
 import { Link, useNavigate } from 'react-router';
 
 import { useCheck } from '@/features/check';
@@ -50,6 +57,8 @@ export function ProfilePage() {
   const [confirming, setConfirming] = useState(false);
   const [failure, setFailure] = useState('');
   const [notice, setNotice] = useState('');
+  const preferences = useRef<HTMLTextAreaElement>(null);
+  const [expanded, setExpanded] = useState(false);
   const [checked, setChecked] = useState(false);
 
   if (isPending) return <Loader aria-label="Открываем профиль" mx="auto" />;
@@ -73,6 +82,7 @@ export function ProfilePage() {
     profile.preferences !== values.preferences.trim() ||
     !sameBudget(profile.budget, values.budget);
 
+  const resizeLabel = expanded ? 'Уменьшить высоту поля' : 'Увеличить высоту поля';
   const updateResult = !!profile && changed && !stale && canReassess;
   function edit(value: Partial<Draft>) {
     setDraft({ ...values, ...value });
@@ -148,8 +158,9 @@ export function ProfilePage() {
       </Group>
       <Paper component="form" onSubmit={submit} className={styles.card}>
         <Stack gap="md">
-          <div>
+          <div className={styles.preferences}>
             <Textarea
+              ref={preferences}
               id="preferences"
               label="Что для вас важно?"
               description="Не указывайте личные данные."
@@ -157,9 +168,8 @@ export function ProfilePage() {
               value={values.preferences}
               onChange={(event) => edit({ preferences: event.currentTarget.value })}
               disabled={busy}
-              autosize
-              minRows={2}
-              maxRows={6}
+              rows={expanded ? 9 : 4}
+              resize="vertical"
               maxLength={maxPreferences * 2}
               size="md"
               radius="md"
@@ -171,6 +181,26 @@ export function ProfilePage() {
                 input: styles.input,
               }}
             />
+            <ActionIcon
+              className={styles.resize}
+              type="button"
+              variant="subtle"
+              size={44}
+              aria-controls="preferences"
+              aria-label={resizeLabel}
+              title={resizeLabel}
+              disabled={busy}
+              onClick={() => {
+                preferences.current?.style.removeProperty('height');
+                setExpanded(!expanded);
+              }}
+            >
+              {expanded ? (
+                <IconFold size={20} aria-hidden="true" />
+              ) : (
+                <IconArrowsVertical size={20} aria-hidden="true" />
+              )}
+            </ActionIcon>
             {length >= maxPreferences - 100 && (
               <Text size="xs" ta="right" mt="xs" c="dimmed">
                 {length} / {maxPreferences}
