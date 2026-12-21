@@ -13,7 +13,14 @@ import (
 const (
 	NormalizationVersion = 1
 	SchemaVersion        = 1
-	RulesVersion         = 2
+	RulesVersion         = 3
+)
+
+// The label gives a relative order, not a formula. This applies to every
+// label regardless of the model's interpretation of individual ingredients.
+const (
+	IngredientOrder = "В начале списка обычно стоят компоненты, которых в шампуне больше. Точный процент по порядку не узнать."
+	OrderExceptions = "Ингредиенты с долей меньше 1% могут идти в любом порядке после основных. Красители можно перечислить в конце."
 )
 
 func CommonKey(names []string) [32]byte {

@@ -58,7 +58,8 @@ const generalRules = clearLanguage + `Дай общий разбор соста�
 В role кратко объясни типичное назначение компонента в шампуне. Если не уверен, напиши, что функция неизвестна.
 В cautions перечисли от нуля до четырёх возможных нежелательных компонентов с условием, при котором это существенно.
 Для каждого укажи reason и fact по тому же правилу. Нет оснований — верни пустой массив.
-В limitations дай от одного до трёх конкретных ограничений оценки по этикетке.
+Порядок названий на этикетке сохранён. Не повторяй общие оговорки о концентрациях и рецептуре.
+Проценты или точный эффект из порядка названий не выводи.
 Не выдумывай концентрации, риски, результаты тестов и другие факты. Не ставь диагнозов и не обещай эффект.
 Не обращайся к читателю. Не делай персональных, медицинских, экологических и этических выводов.
 Каждое пояснение — обычный текст в одну строку от 6 до 200 символов. Без ссылок и разметки.`
@@ -68,19 +69,27 @@ func (c *Client) Explain(ctx context.Context, names []string) (domain.Common, er
 	if err != nil {
 		return domain.Common{}, err
 	}
-	p := prompt{stage: tracking.Common, name: "shampoo_composition_v1", instructions: generalRules,
+	p := prompt{stage: tracking.Common, name: "shampoo_composition_v2", instructions: generalRules,
 		tokens: min(6000, 1100+len(names)*66), content: content,
 		schema: fields(object{
 			"summary": str(), "reasons": list(evidence()),
 			"ingredients": list(fields(object{"name": str(), "role": str()})),
-			"cautions":    list(evidence()), "limitations": list(str()),
+			"cautions":    list(evidence()),
 		})}
 	var common domain.Common
 	err = c.run(ctx, p, func(raw []byte) error {
-		if json.Unmarshal(raw, &common, json.RejectUnknownMembers(true)) != nil {
+		var dto struct {
+			Summary     string              `json:"summary"`
+			Reasons     []domain.Evidence   `json:"reasons"`
+			Ingredients []domain.Ingredient `json:"ingredients"`
+			Cautions    []domain.Evidence   `json:"cautions"`
+		}
+		if json.Unmarshal(raw, &dto, json.RejectUnknownMembers(true)) != nil {
 			return command.ErrInvalidOutput
 		}
-		common.Summary = sentences(common.Summary)
+		common = domain.Common{Summary: sentences(dto.Summary), Reasons: dto.Reasons, Ingredients: dto.Ingredients, Cautions: dto.Cautions,
+			Limitations: []string{domain.IngredientOrder, domain.OrderExceptions},
+		}
 		for _, group := range [][]domain.Evidence{common.Reasons, common.Cautions} {
 			for i := range group {
 				group[i].Reason = sentences(group[i].Reason)
@@ -88,9 +97,6 @@ func (c *Client) Explain(ctx context.Context, names []string) (domain.Common, er
 		}
 		for i := range common.Ingredients {
 			common.Ingredients[i].Role = sentences(common.Ingredients[i].Role)
-		}
-		for i, value := range common.Limitations {
-			common.Limitations[i] = sentences(value)
 		}
 		if !common.ValidFor(names) {
 			return command.ErrInvalidOutput
