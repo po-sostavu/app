@@ -30,7 +30,13 @@ var (
 	noFragrance = regexp.MustCompile(`(?i)(?:^|[^\pL])(?:` + without + `(?:отдуш(?:ек|ки)|ароматизатор(?:ов|а)|парфюмерной\s+композиции|parfum|fragrance)|fragrance[ -]free)(?:$|[^\pL])`)
 	noSLES      = regexp.MustCompile(`(?i)(?:^|[^\pL])` + without + `(?:sles|sodium laureth sul(?:f|ph)ate|лауретсульфата натрия)(?:$|[^\pL])`)
 	noSLS       = regexp.MustCompile(`(?i)(?:^|[^\pL])` + without + `(?:sls|sodium lauryl sul(?:f|ph)ate|лаурилсульфата натрия)(?:$|[^\pL])`)
-	noSulfates  = regexp.MustCompile(`(?i)(?:^|[^\pL])(?:` + without + `сульфатов|бессульфатн\pL*|sul(?:f|ph)ate[ -]free)(?:$|[^\pL])`)
+	// A mention inside a negated preference does not establish a restriction.
+	negatedExclusion = regexp.MustCompile(`(?i)(?:^|[^\pL])не\s+(?:избегаю\s+сульфатов|` +
+		`(?:нуж\pL*|хочу|ищу|обязательно)\s+(?:шампунь\s+)?(?:бессульфатн\pL*|без\s+сульфатов|исключить\s+сульфаты))`)
+	noSulfates = regexp.MustCompile(`(?i)(?:^|[^\pL])(?:` +
+		without + `(?:сульфатов|сульфатных\s+(?:пав|моющих\s+(?:компонентов|веществ)))|` +
+		`бессульфатн\pL*|sul(?:f|ph)ate[ -]free|` +
+		`(?:избегаю|исключить|исключаю|не\s+хочу|не\s+должно\s+быть|не\s+должен\s+содержать)\s+сульфат(?:ы|ов))(?:$|[^\pL])`)
 )
 
 func sulfateDetergent(key string) bool {
@@ -42,18 +48,36 @@ func sulfateDetergent(key string) bool {
 	return false
 }
 
-// Conflict returns a concrete counterexample, never a promise of tolerability.
-func Conflict(names []string, preferences string) string {
+// Exclusion ties one stated preference to the spelling on this label.
+type Exclusion struct {
+	Ingredient string
+	Reason     string
+}
+
+// FindExclusion only establishes a counterexample, never a promise of tolerability.
+func FindExclusion(names []string, preferences string) Exclusion {
+	preferences = negatedExclusion.ReplaceAllString(preferences, " ")
 	group := noSulfates.MatchString(preferences)
 	fragrance := noFragrance.MatchString(preferences)
 	sles, sls := noSLES.MatchString(preferences), noSLS.MatchString(preferences)
 	for _, name := range names {
 		k := labelKey(name)
-		if fragrance && k == "fragrance" || sles && k == "sles" || sls && k == "sls" || group && sulfateDetergent(k) {
-			return name
+		switch {
+		case fragrance && k == "fragrance":
+			return Exclusion{name, "Вы ищете шампунь без отдушки, а в составе указана парфюмерная композиция."}
+		case sles && k == "sles":
+			return Exclusion{name, "Вы хотите исключить SLES. Он входит в моющую основу этого шампуня."}
+		case sls && k == "sls":
+			return Exclusion{name, "Вы хотите исключить SLS. Он входит в моющую основу этого шампуня."}
+		case group && sulfateDetergent(k):
+			return Exclusion{name, "Вы ищете шампунь без сульфатов. Один из моющих компонентов в составе — сульфат."}
 		}
 	}
-	return ""
+	return Exclusion{}
+}
+
+func Conflict(names []string, preferences string) string {
+	return FindExclusion(names, preferences).Ingredient
 }
 
 // Absence only concerns these explicit label entries and their known variants.

@@ -1,8 +1,10 @@
 package openai
 
 import (
+	"encoding/json/v2"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -44,6 +46,62 @@ func TestPersonalContract(t *testing.T) {
 		} else if opinion.Assessment.Reasons[0].Reason != "Вы исключили SLES. Он есть в моющей основе." ||
 			opinion.Matches[0].Reason != "Вы хотите шампунь без SLES. Здесь другой моющий компонент." {
 			t.Fatal("sentences not separated")
+		}
+	}
+}
+
+func TestPersonalInputAndMissingProperty(t *testing.T) {
+	t.Parallel()
+	const listed = "Sodium Laureth Sulfate"
+	const acidity = "Кислотность готового шампуня (pH) по списку ингредиентов не определить."
+	in := command.Evaluation{
+		Preferences: "Какой у шампуня pH?",
+		Ingredients: []domain.Ingredient{{Name: "Aqua", Role: "Основа."}, {Name: listed, Role: "Моющий компонент."}, {Name: "Glycerin", Role: "Помогает удерживать влагу."}},
+		Candidates:  []query.Candidate{{ID: 7, Components: []string{"Aqua", "Coco-Glucoside", "Parfum"}}},
+	}
+	for _, reason := range []string{"ph", "Список исходных ингредиентов не содержит названий на этикетке.", "missing_label"} {
+		c := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+			var envelope struct {
+				Input []struct {
+					Content []struct {
+						Text string `json:"text"`
+					} `json:"content"`
+				} `json:"input"`
+			}
+			data, _ := io.ReadAll(r.Body)
+			if json.Unmarshal(data, &envelope) != nil || len(envelope.Input) != 1 || len(envelope.Input[0].Content) != 1 {
+				t.Error("wrong message")
+				return
+			}
+			var received struct {
+				Original     []domain.Ingredient `json:"ingredients"`
+				Alternatives []struct {
+					Names []string `json:"ingredients"`
+				} `json:"candidates"`
+			}
+			if json.Unmarshal([]byte(envelope.Input[0].Content[0].Text), &received) != nil || !slices.Equal(received.Original, in.Ingredients) || len(received.Alternatives) != 1 || !slices.Equal(received.Alternatives[0].Names, in.Candidates[0].Components) {
+				t.Error("lost original ingredient names, order or alternative")
+			}
+			_, _ = io.WriteString(w, message(`{"verdict":"unclear","reasons":[],"limitations":["`+reason+`"],"alternatives":[]}`))
+		})
+		opinion, err := c.Evaluate(t.Context(), in)
+		if reason != "ph" {
+			if err != command.ErrInvalidOutput || opinion.Assessment.Verdict != "" {
+				t.Fatal("accepted unsupported explanation")
+			}
+			continue
+		}
+		if err != nil || opinion.Assessment.Verdict != domain.Unclear || !slices.Equal(opinion.Assessment.Limitations, []string{acidity}) {
+			t.Fatal("did not explain missing acidity", err)
+		}
+	}
+}
+
+func TestMissingPropertyMessages(t *testing.T) {
+	t.Parallel()
+	for code, text := range missingProperty {
+		if !domain.PersonalText(text) {
+			t.Errorf("unsupported explanation for %s", code)
 		}
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -115,5 +116,24 @@ func TestNoVerbatimProfileOrUnverifiedRecommendation(t *testing.T) {
 		if !copied && (err != nil || !result.Incomplete || len(result.Alternatives) != 0) {
 			t.Fatal("unexpected suggestion")
 		}
+	}
+}
+
+func TestExplicitExclusionResolvesUncertainAnswer(t *testing.T) {
+	t.Parallel()
+	c := sampleReport()
+	c.Ingredients[1] = domain.Ingredient{Name: "Sodium Laureth Sulfate", Role: "Моющий компонент."}
+	c.Reasons[0] = domain.Evidence{Reason: "Моющий компонент помогает удалить загрязнения.", Fact: c.Ingredients[1].Name}
+	p := Personal{Catalog: query.Catalog{Source: offerings{}}}
+	p.Model = evalFunc(func(in Evaluation) (Opinion, error) {
+		return Opinion{Assessment: domain.Assessment{Verdict: domain.Unclear, Reasons: []domain.Argument{}, Limitations: []string{"Список исходных ингредиентов не содержит названий на этикетке."}}, Matches: []query.Match{}}, nil
+	})
+	answer, err := p.Assess(t.Context(), domain.Profile{Preferences: "Ищу шампунь без сульфатных моющих компонентов"}, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := answer.Assessment
+	if a.Verdict != domain.Unsuitable || len(a.Reasons) != 1 || len(a.Limitations) != 0 || a.Reasons[0].Basis != domain.Listed || a.Reasons[0].Fact != c.Ingredients[1].Name || !strings.Contains(a.Reasons[0].Reason, "сульфат") {
+		t.Fatal("missing verified sulfate or conflicting statement")
 	}
 }
