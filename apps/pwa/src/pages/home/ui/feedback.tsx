@@ -57,7 +57,13 @@ export function Feedback({ online }: { online: boolean }) {
     <div ref={region} className={styles.feedback}>
       <Alert
         color="orange"
-        title={reshoot ? 'Нужен другой снимок' : 'Проверка не завершена'}
+        title={
+          code === 'unreadable_label'
+            ? 'Не удалось прочитать весь состав'
+            : reshoot
+              ? 'Нужен другой снимок'
+              : 'Проверка не завершена'
+        }
         role="alert"
       >
         <Stack gap="sm">

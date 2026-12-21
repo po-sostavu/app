@@ -17,8 +17,10 @@ type Label struct {
 
 const MaxIngredients = 80
 
+const headingWord = `(?:ingredients?|состав|склад|құрамы|inci)`
+
 var (
-	heading = regexp.MustCompile(`(?i)^\s*(?:ingredients?|состав|inci)\s*[:：]\s*`)
+	heading = regexp.MustCompile(`(?i)^\s*` + headingWord + `(?:\s*/\s*` + headingWord + `)*\s*[:：]\s*`)
 	marker  = regexp.MustCompile(`(?i)(?:^|[^a-zа-яё])(?:aqua|water|eau|вода|глицерин|glycerin|parfum|fragrance|отдушка|panthenol|пантенол|sodium|coco[- ]?glucoside|sles|sls|[а-яё-]+натрия|натрия|cocamidopropyl|citric acid|кокамидопропилбетаин|decyl glucoside)(?:[^a-zа-яё]|$)`)
 	dubious = regexp.MustCompile(`(?i)(?:\.\.|https?|www\.|неразбор|неизвестн|обрезан|применени|нанесит|инструкц|игнориру|выполни|предыдущ|не чита|unreadable|illegible|incomplete|ignore|instruction|prompt|unknown|missing|cropped|directions|how to|apply to)`)
 )
@@ -45,13 +47,13 @@ func ReadLabel(text string) (Label, error) {
 			if depth < 0 {
 				return Label{}, ErrUnreadable
 			}
-		case ',', ';':
+		case ',', ';', '·', '•', '∙', '⋅', '●', '・', '‧':
 			// A locant such as 1,2-Hexanediol is part of one name.
 			if depth > 0 || r == ',' && i > 0 && i+1 < len(list) && digit(list[i-1]) && digit(list[i+1]) {
 				continue
 			}
 			parts = append(parts, list[start:i])
-			start = i + 1
+			start = i + utf8.RuneLen(r)
 		}
 	}
 	parts = append(parts, list[start:])
