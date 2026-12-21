@@ -8,6 +8,7 @@ import type { Alternative, Result } from '@/features/check';
 import { categoryLabels } from '@/entities/profile';
 
 import { record } from '@/shared/analytics';
+import { Disclosure } from '@/shared/ui';
 
 import { compareNames, priceText, unitPriceText } from '../model/comparison';
 import styles from './alternatives.module.css';
@@ -143,8 +144,7 @@ function Comparison({
           {diff.shared.join(', ') || 'Нет совпадений по написанию'}
         </Text>
       </div>
-      <details className={styles.composition}>
-        <summary>Оба состава целиком</summary>
+      <Disclosure label="Оба состава целиком">
         <div className={styles.pair}>
           <div>
             <Text fw={700}>С фото</Text>
@@ -159,7 +159,7 @@ function Comparison({
             </Text>
           </div>
         </div>
-      </details>
+      </Disclosure>
       <StoreLink item={item} position={position} />
     </Stack>
   );

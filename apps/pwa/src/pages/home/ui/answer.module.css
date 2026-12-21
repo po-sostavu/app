@@ -110,28 +110,6 @@
   border-top: 1px solid var(--mantine-color-default-border);
   padding-top: 8px;
 }
-.raw summary {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  min-height: 44px;
-  font-weight: 680;
-  cursor: pointer;
-  list-style: none;
-  color: var(--app-accent);
-}
-.raw summary::-webkit-details-marker {
-  display: none;
-}
-.raw summary svg {
-  flex-shrink: 0;
-}
-.raw .arrow {
-  margin-left: auto;
-}
 .raw p {
   white-space: pre-wrap;
-}
-.raw[open] .arrow {
-  transform: rotate(180deg);
 }
