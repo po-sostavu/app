@@ -17,7 +17,7 @@ type Label struct {
 
 const MaxIngredients = 80
 
-const headingWord = `(?:ingredients?|состав|склад|құрамы|inci)`
+const headingWord = `(?:ingredients?|состав|склад|құрамы|tarkibi|inci)`
 
 var (
 	heading = regexp.MustCompile(`(?i)^\s*` + headingWord + `(?:\s*/\s*` + headingWord + `)*\s*[:：]\s*`)

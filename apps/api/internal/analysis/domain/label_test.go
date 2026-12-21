@@ -38,6 +38,7 @@ func TestReadLabelWithPrintedSeparators(t *testing.T) {
 	want := []string{"Aqua", "Sodium Laureth Sulfate", "1,2-Hexanediol", "Cocos Nucifera (Coconut, Palm) Oil", "CI 77891"}
 	for _, tc := range []struct{ header, sep string }{
 		{"СОСТАВ/СКЛАД/ҚҰРАМЫ: ", " · "},
+		{"СОСТАВ / СКЛАД / ҚҰРАМЫ / TARKIBI: ", " · "},
 		{"Ingredients / Состав：", "•"},
 		{"Склад: ", " \n∙ "},
 		{"", " ⋅ "},
