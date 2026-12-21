@@ -24,7 +24,21 @@
   margin: 4px 0 8px;
   text-wrap: pretty;
 }
-.input {
+.preferences {
+  position: relative;
+}
+.preferences .resize {
+  position: absolute;
+  top: 0;
+  inset-inline-end: 0;
+}
+.preferences .label,
+.preferences .description {
+  padding-inline-end: 44px;
+}
+.preferences .input {
+  min-height: calc(2lh + 22px);
+  max-height: clamp(12rem, 60dvh, 36rem);
   font-size: 1rem;
   line-height: 1.55;
   padding: 10px 12px;
