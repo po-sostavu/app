@@ -65,7 +65,7 @@ func (r *resources) Observe(_ context.Context, e tracking.Event) {
 
 func TestRecognize(t *testing.T) {
 	t.Parallel()
-	const original = "Aqua, Sodium Laureth Sulfate, Parfum"
+	const original = "Aqua · Sodium Laureth Sulfate · Parfum"
 	c := testClient(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/v1/responses" || r.Method != "POST" || r.Header.Get("Authorization") == "" || r.Header.Get("Content-Type") != "application/json" {
 			t.Error("wrong endpoint or headers")
