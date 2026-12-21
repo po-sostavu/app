@@ -63,8 +63,9 @@ func (p Personal) Assess(ctx context.Context, profile domain.Profile, common dom
 	if err != nil {
 		return Comparison{}, err
 	}
-	if !opinion.ValidFor(in) {
-		return Comparison{}, ErrInvalidOutput
+	opinion, err = opinion.CheckedFor(in)
+	if err != nil {
+		return Comparison{}, err
 	}
 
 	// Do not retain a verbatim copy of free-form personal input in a receipt.
