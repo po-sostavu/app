@@ -64,11 +64,3 @@
   background: var(--mantine-color-body);
   padding: 16px;
 }
-.composition summary {
-  cursor: pointer;
-  font-weight: 700;
-  min-height: 44px;
-  line-height: 1.5;
-  padding-block: 10px;
-  color: var(--app-accent);
-}

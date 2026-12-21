@@ -1,0 +1,21 @@
+.toggle {
+  display: flex;
+  width: 100%;
+  min-height: 46px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-weight: 690;
+  line-height: 1.5;
+  color: var(--app-accent);
+}
+.toggle svg {
+  flex-shrink: 0;
+  transition: transform 200ms ease;
+}
+.toggle[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.content {
+  padding-top: 8px;
+}
