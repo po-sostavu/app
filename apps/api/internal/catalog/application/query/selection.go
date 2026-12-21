@@ -10,6 +10,7 @@ import (
 // Only the data contracts used for matching are shared outside catalog.
 type (
 	Card        = domain.Card
+	Exclusion   = domain.Exclusion
 	Budget      = domain.Budget
 	Match       = domain.Match
 	Candidate   = domain.Candidate
@@ -57,6 +58,10 @@ func (c Catalog) Select(ctx context.Context, at time.Time, criteria Criteria) (S
 		Selection: domain.Select(cards, criteria.Original, criteria.Preferences, criteria.Budget),
 		Missing:   len(cards) == 0,
 	}, nil
+}
+
+func FindExclusion(ingredients []string, preferences string) Exclusion {
+	return domain.FindExclusion(ingredients, preferences)
 }
 
 func Conflict(ingredients []string, preferences string) string {

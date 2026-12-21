@@ -41,3 +41,26 @@ func TestSpecificAndGroupExclusions(t *testing.T) {
 		t.Error("must not infer a detergent conflict from a similar spelling")
 	}
 }
+
+func TestExcludedCleansersOnLabel(t *testing.T) {
+	t.Parallel()
+	const listed = "Sodium Laureth Sulfate"
+	names := []string{"Aqua", listed, "Glycerin"}
+	for _, p := range []string{
+		"Без сульфатных моющих компонентов", "Без сульфатных ПАВ", "Избегаю сульфатов", "Не хочу сульфаты",
+		"Не должно быть сульфатов", "Шампунь не должен содержать сульфаты", "Ищу бессульфатный шампунь", "Без SLES и отдушек",
+	} {
+		if Conflict(names, p) != listed || len(Select([]Card{sample(1, 400, InStock, names...)}, []string{"Aqua", "Glycerin"}, p, Budget{}).Candidates()) != 0 {
+			t.Errorf("missed exclusion: %q", p)
+		}
+	}
+	for _, p := range []string{
+		"Есть ли в составе сульфаты?", "Мне подходят сульфаты", "Можно с сульфатами", "Без SLS",
+		"Не избегаю сульфатов", "Мне не нужен бессульфатный шампунь", "Ищу без сульфата магния",
+		"Не хочу отказываться от сульфатов", "Не хочу исключить сульфаты", "Не обязательно без сульфатов",
+	} {
+		if Conflict(names, p) != "" {
+			t.Errorf("inferred a ban: %q", p)
+		}
+	}
+}
