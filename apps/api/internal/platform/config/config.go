@@ -52,21 +52,36 @@ type AI struct {
 
 var modelName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$`)
 
+var routerModel = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}/[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$`)
+
 func (cfg AI) validate() error {
-	if cfg.Provider != "openai" {
+	model := modelName
+	switch cfg.Provider {
+	case "openai":
+	case "openrouter":
+		model = routerModel
+	default:
 		return invalid("AI_PROVIDER")
 	}
 	u, err := url.Parse(cfg.BaseURL)
 	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || u.RawPath != "" || strings.Contains(strings.TrimSuffix(strings.TrimRight(u.Path, "/"), "/responses"), "/responses") {
 		return invalid("AI_BASE_URL")
 	}
+	// Keep custom TLS test servers for the direct adapter, but never mix provider credentials.
+	if cfg.Provider == "openrouter" {
+		if strings.TrimSuffix(cfg.BaseURL, "/") != "https://openrouter.ai/api/v1" {
+			return invalid("AI_BASE_URL")
+		}
+	} else if strings.EqualFold(strings.TrimSuffix(u.Hostname(), "."), "openrouter.ai") {
+		return invalid("AI_BASE_URL")
+	}
 	if strings.IndexFunc(cfg.APIKey, func(r rune) bool { return r < 33 || r > 126 }) != -1 {
 		return invalid("AI_API_KEY")
 	}
-	if !modelName.MatchString(cfg.OCRModel) {
+	if !model.MatchString(cfg.OCRModel) {
 		return invalid("AI_OCR_MODEL")
 	}
-	if !modelName.MatchString(cfg.AnalysisModel) {
+	if !model.MatchString(cfg.AnalysisModel) {
 		return invalid("AI_ANALYSIS_MODEL")
 	}
 	return nil

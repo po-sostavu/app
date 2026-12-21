@@ -75,6 +75,44 @@ func TestSeparateProviderConfiguration(t *testing.T) {
 	}
 }
 
+func TestOpenRouterConfiguration(t *testing.T) {
+	t.Parallel()
+	const base = "https://openrouter.ai/api/v1"
+	env := map[string]string{
+		"DB_PASSWORD": "db-placeholder", "AI_PROVIDER": "openrouter", "AI_BASE_URL": base,
+		"AI_OCR_MODEL": "openai/gpt-6-luna", "AI_ANALYSIS_MODEL": "other-org/text.v2",
+	}
+	cfg, err := load(t.Context(), envconfig.MapLookuper(env))
+	if err != nil || cfg.AI.Provider != "openrouter" || cfg.AI.OCRModel != env["AI_OCR_MODEL"] || cfg.AI.AnalysisModel != env["AI_ANALYSIS_MODEL"] {
+		t.Fatal("valid router configuration rejected", err)
+	}
+	for _, tc := range []struct{ key, value string }{
+		{"AI_BASE_URL", "https://api.openai.com/v1"},
+		{"AI_BASE_URL", base + "/responses/responses"},
+		{"AI_BASE_URL", "https://openrouter.ai.example/api/v1"},
+		{"AI_OCR_MODEL", "gpt-6-luna"}, {"AI_OCR_MODEL", "/model"}, {"AI_OCR_MODEL", "org/"},
+		{"AI_OCR_MODEL", "org/../model"}, {"AI_OCR_MODEL", "org//model"},
+		{"AI_ANALYSIS_MODEL", "org/model:online"}, {"AI_ANALYSIS_MODEL", "org/mo del"},
+		{"AI_ANALYSIS_MODEL", "a/" + strings.Repeat("x", 129)},
+	} {
+		bad := cfg.AI
+		switch tc.key {
+		case "AI_BASE_URL":
+			bad.BaseURL = tc.value
+		case "AI_OCR_MODEL":
+			bad.OCRModel = tc.value
+		case "AI_ANALYSIS_MODEL":
+			bad.AnalysisModel = tc.value
+		}
+		if err := bad.validate(); err == nil || !strings.Contains(err.Error(), tc.key) {
+			t.Errorf("accepted or misreported %s = %q", tc.key, tc.value)
+		}
+	}
+	if err := (AI{Provider: "openai", BaseURL: base, OCRModel: "vision", AnalysisModel: "text"}).validate(); err == nil {
+		t.Error("wrong provider for OpenRouter")
+	}
+}
+
 func TestEnvFileIsExplicitAndPreservesProcessEnvironment(t *testing.T) {
 	const key = "POSOSTAVU_TEST_ENV_FILE_PRIORITY"
 	t.Setenv(key, "process-value")

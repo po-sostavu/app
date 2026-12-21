@@ -97,6 +97,58 @@ func TestRecognize(t *testing.T) {
 		t.Fatal("expected a single resource event")
 	}
 }
+func TestOpenRouterResponses(t *testing.T) {
+	t.Parallel()
+	const base = "https://openrouter.ai/api/v1"
+	c := New(config.AI{Provider: "openrouter", BaseURL: base + "/", APIKey: "unused", OCRModel: "openai/gpt-6-luna", AnalysisModel: "org/text-v2"})
+	if c.endpoint != base+"/responses" {
+		t.Fatal("unexpected OpenRouter endpoint")
+	}
+	var calls atomic.Int32
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		call := calls.Add(1)
+		data, err := io.ReadAll(r.Body)
+		if err != nil || r.URL.RequestURI() != "/api/v1/responses" || r.Method != "POST" || r.Header.Get("Authorization") != "Bearer unused" {
+			t.Error("wrong request")
+		}
+		body := string(data)
+		for _, item := range []string{`"effort":"none"`, `"store":false`, `"type":"json_schema"`, `"strict":true`, `"additionalProperties":false`} {
+			if !strings.Contains(body, item) {
+				t.Errorf("missing %s", item)
+			}
+		}
+		if strings.Contains(body, `"tools"`) || strings.Contains(body, "web_search") {
+			t.Error("unexpected tools")
+		}
+		if call == 1 {
+			if !strings.Contains(body, `"model":"openai/gpt-6-luna"`) || !strings.Contains(body, "data:image/jpeg;base64,") {
+				t.Error("incorrect OCR request")
+			}
+			_, _ = io.WriteString(w, message(`{"quality":"complete","text":"Aqua, Glycerin, Parfum"}`))
+			return
+		}
+		if !strings.Contains(body, `"model":"org/text-v2"`) || strings.Contains(body, "image_url") {
+			t.Error("incorrect analysis request")
+		}
+		http.Error(w, "private details", http.StatusForbidden)
+	}))
+	t.Cleanup(server.Close)
+	c.endpoint = server.URL + "/api/v1/responses"
+	c.http.Transport = server.Client().Transport
+	if label, err := c.Recognize(t.Context(), picture(t)); err != nil || len(label.Ingredients) != 3 {
+		t.Fatal("OCR failed", err)
+	}
+	if _, err := c.Explain(t.Context(), []string{"Aqua", "Glycerin", "Parfum"}); err != command.ErrUnavailable {
+		t.Fatal("unexpected analysis error", err)
+	}
+	if _, err := c.Evaluate(t.Context(), command.Evaluation{Preferences: "Без отдушки", Ingredients: []domain.Ingredient{{Name: "Aqua", Role: "Основа"}}}); err != command.ErrUnavailable {
+		t.Fatal("unexpected assessment error", err)
+	}
+	if calls.Load() != 3 {
+		t.Fatal("unexpected retry or missing call")
+	}
+}
+
 func TestGuardProviderOutput(t *testing.T) {
 	t.Parallel()
 	p := picture(t)
