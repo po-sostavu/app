@@ -14,6 +14,7 @@ func TestServerEnvironment(t *testing.T) {
 	}
 	admin, app, migrator, key := rand.Text()+"$literal", rand.Text()+"$literal", rand.Text()+"$literal", rand.Text()
 	api := strings.NewReplacer("DB_PASSWORD=", "DB_PASSWORD="+app, "AI_API_KEY=", "AI_API_KEY="+key).Replace(strings.ReplaceAll(string(template), "\r\n", "\n"))
+	router := strings.NewReplacer("AI_PROVIDER=openai", "AI_PROVIDER=openrouter", "https://api.openai.com/v1", "https://openrouter.ai/api/v1", "gpt-6-luna", "openai/gpt-6-luna").Replace(api)
 	postgres := "POSTGRES_PASSWORD=" + admin + "\nAPP_DB_PASSWORD=" + app + "\nMIGRATOR_DB_PASSWORD=" + migrator + "\n"
 	migrate := "DB_PASSWORD=" + migrator + "\n"
 	for _, tc := range []struct {
@@ -24,6 +25,11 @@ func TestServerEnvironment(t *testing.T) {
 		valid    bool
 	}{
 		{"server example", api, postgres, migrate, true},
+		{"router", router, postgres, migrate, true},
+		{"router wrong base", strings.Replace(router, "openrouter.ai/api", "api.openai.com", 1), postgres, migrate, false},
+		{"router missing owner", strings.Replace(router, "openai/gpt", "gpt", 1), postgres, migrate, false},
+		{"router extra separator", strings.ReplaceAll(router, "openai/gpt", "openai//gpt"), postgres, migrate, false},
+		{"router search", strings.ReplaceAll(router, "gpt-6-luna", "gpt-6-luna:online"), postgres, migrate, false},
 		{"previous release", "DB_PASSWORD=" + app, postgres, migrate, true},
 		{"model override", strings.ReplaceAll(api, "gpt-6-luna", "custom-2"), postgres, migrate, true},
 		{"missing key", strings.ReplaceAll(api, "AI_API_KEY="+key+"\n", ""), postgres, migrate, false},

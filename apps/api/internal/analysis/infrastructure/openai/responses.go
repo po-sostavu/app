@@ -1,4 +1,4 @@
-// Package openai is the Responses API adapter. The application owns the ports.
+// Package openai implements the shared Responses API protocol for OpenAI and OpenRouter.
 package openai
 
 import (

@@ -61,11 +61,21 @@ func parseSecrets(raw string) (map[string]string, error) {
 
 var modelName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$`)
 
+var routerModel = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}/[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$`)
+
 func validateModel(entry map[string]string) error {
-	// Обработчик production допускает прямое подключение только к официальному API.
-	if len(entry) != 6 || entry["AI_PROVIDER"] != "openai" ||
-		strings.TrimSuffix(entry["AI_BASE_URL"], "/") != "https://api.openai.com/v1" ||
-		!modelName.MatchString(entry["AI_OCR_MODEL"]) || !modelName.MatchString(entry["AI_ANALYSIS_MODEL"]) {
+	var base string
+	var model *regexp.Regexp
+	switch entry["AI_PROVIDER"] {
+	case "openai":
+		base, model = "https://api.openai.com/v1", modelName
+	case "openrouter":
+		base, model = "https://openrouter.ai/api/v1", routerModel
+	default:
+		return errors.New("invalid API model settings")
+	}
+	if len(entry) != 6 || strings.TrimSuffix(entry["AI_BASE_URL"], "/") != base ||
+		!model.MatchString(entry["AI_OCR_MODEL"]) || !model.MatchString(entry["AI_ANALYSIS_MODEL"]) {
 		return errors.New("invalid API model settings")
 	}
 	key := entry["AI_API_KEY"]
