@@ -51,7 +51,7 @@ func LoadConfig(root string) (Config, error) {
 			return config, err
 		}
 	}
-	values := map[string]map[string]string{}
+	secrets := map[string]string{}
 	for _, name := range []string{"postgres", "api", "migrate"} {
 		file := filepath.Join(root, "secrets", name+".env")
 		if err := Trusted(file, true); err != nil {
@@ -61,37 +61,10 @@ func LoadConfig(root string) (Config, error) {
 		if err != nil {
 			return config, err
 		}
-		entry := map[string]string{}
-		for _, line := range strings.Split(string(raw), "\n") {
-			if line == "" || strings.HasPrefix(line, "#") {
-				continue
-			}
-			key, value, ok := strings.Cut(line, "=")
-			if !ok || len(value) < 24 || strings.ContainsAny(value, "\r\x00") || entry[key] != "" {
-				return config, errors.New("invalid database secret")
-			}
-			entry[key] = value
-		}
-		expected := []string{"DB_PASSWORD"}
-		if name == "postgres" {
-			expected = []string{"POSTGRES_PASSWORD", "APP_DB_PASSWORD", "MIGRATOR_DB_PASSWORD"}
-		}
-		if len(entry) != len(expected) {
-			return config, errors.New("unexpected secret field")
-		}
-		for _, key := range expected {
-			if entry[key] == "" {
-				return config, errors.New("missing database secret")
-			}
-		}
-		values[name] = entry
+		secrets[name] = string(raw)
 	}
-	passwords := values["postgres"]
-	if passwords["POSTGRES_PASSWORD"] == passwords["APP_DB_PASSWORD"] || passwords["POSTGRES_PASSWORD"] == passwords["MIGRATOR_DB_PASSWORD"] || passwords["APP_DB_PASSWORD"] == passwords["MIGRATOR_DB_PASSWORD"] {
-		return config, errors.New("database roles need different passwords")
-	}
-	if values["api"]["DB_PASSWORD"] != passwords["APP_DB_PASSWORD"] || values["migrate"]["DB_PASSWORD"] != passwords["MIGRATOR_DB_PASSWORD"] {
-		return config, errors.New("database secret mismatch")
+	if err := ValidateSecrets(secrets); err != nil {
+		return config, err
 	}
 	raw, err := os.ReadFile(filepath.Join(files, "config.json"))
 	if err != nil {

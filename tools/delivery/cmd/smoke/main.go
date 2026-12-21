@@ -56,7 +56,20 @@ func run(repository string) error {
 		return err
 	}
 	admin, app, migrator := random()+"$literal", random()+"$literal", random()+"$literal"
-	for name, content := range map[string]string{"postgres": "POSTGRES_PASSWORD=" + admin + "\nAPP_DB_PASSWORD=" + app + "\nMIGRATOR_DB_PASSWORD=" + migrator + "\n", "api": "DB_PASSWORD=" + app + "\n", "migrate": "DB_PASSWORD=" + migrator + "\n"} {
+	template, err := os.ReadFile(filepath.Join(repository, "infra", "production", "api.env.example"))
+	if err != nil {
+		return err
+	}
+	api := strings.NewReplacer("DB_PASSWORD=", "DB_PASSWORD="+app, "AI_API_KEY=", "AI_API_KEY="+random()).Replace(string(template))
+	envFiles := map[string]string{
+		"postgres": "POSTGRES_PASSWORD=" + admin + "\nAPP_DB_PASSWORD=" + app + "\nMIGRATOR_DB_PASSWORD=" + migrator + "\n",
+		"api":      api,
+		"migrate":  "DB_PASSWORD=" + migrator + "\n",
+	}
+	if err := deploy.ValidateSecrets(envFiles); err != nil {
+		return err
+	}
+	for name, content := range envFiles {
 		if err := os.WriteFile(filepath.Join(secrets, name+".env"), []byte(content), 0600); err != nil {
 			return err
 		}
