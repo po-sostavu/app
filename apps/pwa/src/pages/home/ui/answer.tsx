@@ -111,7 +111,7 @@ function Breakdown({ result, limits }: { result: Result; limits: Result['limitat
       </Accordion.Item>
       <Accordion.Item value="limitations">
         <Accordion.Control icon={<IconInfoCircle size={21} aria-hidden="true" />}>
-          Ограничения оценки
+          Как читать состав
         </Accordion.Control>
         <Accordion.Panel>
           <Stack gap="sm">
@@ -119,8 +119,7 @@ function Breakdown({ result, limits }: { result: Result; limits: Result['limitat
               <Text key={line}>{line}</Text>
             ))}
             <Text c="dimmed" size="sm">
-              При чтении этикетки возможны ошибки. Если вам важно исключить компонент, сверьтесь с
-              упаковкой.
+              Если вам важно исключить компонент, сверьте список с этикеткой.
             </Text>
           </Stack>
         </Accordion.Panel>
