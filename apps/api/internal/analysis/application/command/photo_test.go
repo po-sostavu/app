@@ -44,8 +44,13 @@ func TestPhotoDecoding(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := jpeg.Decode(bytes.NewReader(p.JPEG())); err != nil {
+	decoded, err := jpeg.Decode(bytes.NewReader(p.JPEG()))
+	if err != nil {
 		t.Fatal(err)
+	}
+	// The sample has a bright one-pixel stroke at the very left.
+	if !hasContrast(decoded) || color.GrayModel.Convert(decoded.At(0, 10)).(color.Gray).Y < 120 {
+		t.Fatal("lost the edge of the label")
 	}
 	// Insert a JPEG comment, as an example of non-pixel data.
 	comment := []byte{0xff, 0xfe, 0, 9, 'p', 'r', 'i', 'v', 'a', 't', 'e'}
@@ -68,5 +73,34 @@ func TestPhotoDecoding(t *testing.T) {
 	d.busy.Store(true)
 	if _, err := d.Read("image/png", src); err != ErrPhotoBusy {
 		t.Fatal("decoder limit")
+	}
+}
+
+func TestPhotoForRecognition(t *testing.T) {
+	reader := new(PhotoReader)
+	for _, tc := range []struct {
+		w, h, wantW, wantH int
+	}{
+		{510, 206, 1440, 582},
+		{202, 488, 596, 1440},
+		{480, 200, 1440, 600},
+		{960, 400, 960, 400},
+		{800, 800, 800, 800},
+		{2400, 1500, 2400, 1500},
+	} {
+		p, err := reader.Read("image/png", samplePhoto(t, tc.w, tc.h, false))
+		if err != nil {
+			t.Fatal(err)
+		}
+		cfg, err := jpeg.DecodeConfig(bytes.NewReader(p.JPEG()))
+		if err != nil || cfg.Width != tc.wantW || cfg.Height != tc.wantH {
+			t.Errorf("%d×%d produced %d×%d, %v", tc.w, tc.h, cfg.Width, cfg.Height, err)
+		}
+		p.Clear()
+	}
+	for _, size := range []image.Point{{X: 479, Y: 300}, {X: 500, Y: 199}} {
+		if _, err := reader.Read("image/png", samplePhoto(t, size.X, size.Y, false)); err != ErrPhoto {
+			t.Errorf("enlarged invalid original %v", size)
+		}
 	}
 }
