@@ -90,10 +90,9 @@ func (c *Client) Evaluate(ctx context.Context, in command.Evaluation) (command.O
 		for _, m := range dto.Alternatives {
 			opinion.Matches = append(opinion.Matches, query.Match{CardID: m.ID, Fit: m.Fit, Reason: sentences(m.Reason), Difference: m.Difference, Ingredient: m.Ingredient})
 		}
-		if !opinion.ValidFor(in) {
-			return command.ErrInvalidOutput
-		}
-		return nil
+		checked, checkErr := opinion.CheckedFor(in)
+		opinion = checked
+		return checkErr
 	})
 	if err != nil {
 		return command.Opinion{}, err

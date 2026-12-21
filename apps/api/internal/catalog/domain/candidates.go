@@ -51,7 +51,7 @@ func sulfateDetergent(key string) bool {
 // Exclusion ties one stated preference to the spelling on this label.
 type Exclusion struct {
 	Ingredient string
-	Preference string
+	Reason     string
 }
 
 // FindExclusion only establishes a counterexample, never a promise of tolerability.
@@ -64,13 +64,13 @@ func FindExclusion(names []string, preferences string) Exclusion {
 		k := labelKey(name)
 		switch {
 		case fragrance && k == "fragrance":
-			return Exclusion{name, "без отдушки"}
+			return Exclusion{name, "Вы ищете шампунь без отдушки, а в составе указана парфюмерная композиция."}
 		case sles && k == "sles":
-			return Exclusion{name, "без SLES"}
+			return Exclusion{name, "Вы хотите исключить SLES. Он входит в моющую основу этого шампуня."}
 		case sls && k == "sls":
-			return Exclusion{name, "без SLS"}
+			return Exclusion{name, "Вы хотите исключить SLS. Он входит в моющую основу этого шампуня."}
 		case group && sulfateDetergent(k):
-			return Exclusion{name, "без сульфатов"}
+			return Exclusion{name, "Вы ищете шампунь без сульфатов. Один из моющих компонентов в составе — сульфат."}
 		}
 	}
 	return Exclusion{}

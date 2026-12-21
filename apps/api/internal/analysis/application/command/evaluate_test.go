@@ -13,15 +13,15 @@ func TestExplicitPreferenceNeedsMatchingEvidence(t *testing.T) {
 		Reasons:     []domain.Argument{{Reason: "Глицерин помогает удерживать влагу.", Basis: domain.Listed, Fact: "Glycerin"}},
 		Limitations: []string{},
 	}, Matches: []query.Match{}}
-	if opinion.ValidFor(in) {
+	if _, err := opinion.CheckedFor(in); err != ErrInvalidOutput {
 		t.Fatal("missed explicit exclusion")
 	}
 	opinion.Assessment.Verdict = domain.Unsuitable
-	if opinion.ValidFor(in) {
+	if _, err := opinion.CheckedFor(in); err != ErrInvalidOutput {
 		t.Fatal("missing link to exclusion")
 	}
 	opinion.Assessment.Reasons[0] = domain.Argument{Reason: "Вы ищете шампунь без отдушек, а в составе есть парфюмерная композиция.", Basis: domain.Listed, Fact: "Parfum"}
-	if !opinion.ValidFor(in) {
+	if _, err := opinion.CheckedFor(in); err != nil {
 		t.Fatal("rejected supported verdict")
 	}
 }
