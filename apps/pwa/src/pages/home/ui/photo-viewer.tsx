@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 
-import { ActionIcon, Modal, UnstyledButton } from '@mantine/core';
+import { ActionIcon, Anchor, Modal, UnstyledButton } from '@mantine/core';
 import { useElementSize, useMergedRef } from '@mantine/hooks';
 import { IconMinus, IconPlus, IconZoomIn } from '@tabler/icons-react';
 
@@ -75,6 +75,8 @@ function FullPhoto({ frame }: { frame: LabelFrame }) {
   );
 }
 
+const resultLabel = 'Проанализированная фотография';
+
 export function PhotoViewer({
   frame,
   original = false,
@@ -86,24 +88,35 @@ export function PhotoViewer({
   const image = usePhotoSource(frame.blob);
   return (
     <>
-      <UnstyledButton
-        className={original ? styles.original : styles.preview}
-        onClick={() => setOpen(true)}
-        aria-label={original ? 'Открыть исходное фото' : 'Увеличить фото этикетки'}
-        aria-haspopup="dialog"
-      >
-        <img ref={image} alt={original ? 'Исходное фото этикетки' : 'Выбранная этикетка шампуня'} />
-        {original ? (
-          <>
-            <span>Исходное фото</span>
-            <IconZoomIn size={20} aria-hidden="true" />
-          </>
-        ) : (
+      {original ? (
+        <Anchor
+          component="button"
+          type="button"
+          className={styles.original}
+          c="var(--app-blue)"
+          fw={600}
+          size="sm"
+          aria-haspopup="dialog"
+          aria-label={resultLabel}
+          onClick={() => setOpen(true)}
+        >
+          <img ref={image} alt="Исходное фото этикетки" />
+          <span>{resultLabel}</span>
+          <IconZoomIn size={18} aria-hidden="true" />
+        </Anchor>
+      ) : (
+        <UnstyledButton
+          className={styles.preview}
+          onClick={() => setOpen(true)}
+          aria-label="Увеличить фото этикетки"
+          aria-haspopup="dialog"
+        >
+          <img ref={image} alt="Выбранная этикетка шампуня" />
           <span>
             <IconZoomIn size={20} aria-hidden="true" />
           </span>
-        )}
-      </UnstyledButton>
+        </UnstyledButton>
+      )}
       <Modal
         opened={open}
         onClose={() => setOpen(false)}

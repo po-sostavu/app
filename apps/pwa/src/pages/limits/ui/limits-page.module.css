@@ -3,23 +3,3 @@
   font-weight: 760;
   letter-spacing: -0.04em;
 }
-.rules summary {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 46px;
-  font-weight: 690;
-  cursor: pointer;
-  list-style: none;
-  color: var(--app-accent);
-}
-.rules summary::-webkit-details-marker {
-  display: none;
-}
-.rules summary svg {
-  flex-shrink: 0;
-}
-.rules[open] svg {
-  transform: rotate(180deg);
-}
