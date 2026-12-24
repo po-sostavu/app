@@ -37,6 +37,13 @@ func ParseSession(value string) (Session, error) {
 	return s, nil
 }
 
+// AnalyticsID is scoped to the guest lifetime and cannot be used as a session
+// cookie, a database owner key or an operation ID.
+func (s Session) AnalyticsID() [16]byte {
+	id := s.Fingerprint([]byte("posostavu/analytics/actor/v1"))
+	return [16]byte(id[:16])
+}
+
 func (s Session) CookieValue() string { return base64.RawURLEncoding.EncodeToString(s[:]) }
 func (s Session) Owner() Owner        { return sha256.Sum256(s[:]) }
 

@@ -1,13 +1,13 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 
 import {
   ActionIcon,
-  Alert,
   Button,
   Group,
   Loader,
   Modal,
+  Notification,
   Paper,
   Stack,
   Text,
@@ -17,7 +17,6 @@ import {
 import { useNetwork } from '@mantine/hooks';
 import {
   IconArrowsVertical,
-  IconCheck,
   IconFold,
   IconLogout,
   IconScan,
@@ -41,6 +40,8 @@ import {
 } from '@/entities/profile';
 import type { Budget, Profile } from '@/entities/profile';
 
+import { useNotify } from '@/shared/ui';
+
 import styles from './profile-page.module.css';
 import { ImportDialog, ShareDialog } from './transfer';
 import type { Share } from './transfer';
@@ -48,7 +49,7 @@ import type { Share } from './transfer';
 type Draft = { preferences: string; budget: Budget; revision: string | null };
 
 function currentValues(profile: Profile | null): Draft {
-  return profile ?? { preferences: '', budget: [], revision: null };
+  return profile ?? { preferences: '', budget: budgetOptions, revision: null };
 }
 
 export function ProfilePage() {
@@ -77,23 +78,50 @@ function ProfileEditor({ accountState }: { accountState: ReturnType<typeof usePr
   const [pending, setPending] = useState('');
   const busy = !!pending;
   const [confirming, setConfirming] = useState(false);
-  const [failure, setFailure] = useState('');
-  const [notice, setNotice] = useState('');
+  const notify = useNotify();
   const [share, setShare] = useState<Share | null>(null);
   const [sharing, setSharing] = useState(false);
   const preferences = useRef<HTMLTextAreaElement>(null);
+  const editor = useRef<HTMLDivElement>(null);
   const [expanded, setExpanded] = useState(false);
   const [checked, setChecked] = useState(false);
+
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const adjust = () => {
+      const field = preferences.current;
+      const form = editor.current;
+      if (!field || !form) return;
+      const inset = window.innerHeight - viewport.height;
+      if (viewport.scale !== 1 || inset <= 0) {
+        form.style.removeProperty('--keyboard-inset');
+        return;
+      }
+      if (document.activeElement !== field) return;
+      // Keep the layout intact. Scroll only the part hidden behind the keyboard.
+      form.style.setProperty('--keyboard-inset', inset + 'px');
+      const main = field.closest('main');
+      if (!main) return;
+      const bounds = field.getBoundingClientRect();
+      const top = Math.max(main.getBoundingClientRect().top, viewport.offsetTop);
+      const hidden = bounds.bottom + 12 - (viewport.offsetTop + viewport.height);
+      const distance = Math.min(hidden, bounds.top - top - 12);
+      if (distance > 0) main.scrollBy(0, distance);
+    };
+    viewport.addEventListener('resize', adjust);
+    return () => viewport.removeEventListener('resize', adjust);
+  }, []);
 
   if (isPending) return <Loader aria-label="Открываем профиль" mx="auto" />;
   if (profile === undefined) {
     return (
-      <Alert title="Не удалось открыть профиль" color="orange">
+      <Notification withCloseButton={false} title="Не удалось открыть профиль" color="red">
         Проверьте подключение к интернету.
         <Button display="block" mt="md" onClick={() => void refetch()}>
           Повторить
         </Button>
-      </Alert>
+      </Notification>
     );
   }
 
@@ -111,24 +139,21 @@ function ProfileEditor({ accountState }: { accountState: ReturnType<typeof usePr
   const updateResult = !!profile && changed && !stale && canReassess;
   function edit(value: Partial<Draft>) {
     setDraft({ ...values, ...value });
-    setFailure('');
-    setNotice('');
   }
 
   function showSuccess(text: string, cleanupFailed: boolean) {
     setDraft(null);
     setChecked(false);
-    setNotice(text);
-    if (cleanupFailed) setFailure('Не удалось удалить старую копию профиля с устройства.');
+    if (cleanupFailed) notify('error', text + '. Не удалось удалить старую копию с устройства.');
+    else notify('success', text);
   }
   async function account(action: 'share' | 'import' | 'logout', token = '') {
     if (busy || (stale && action !== 'logout')) throw new Error('Сначала обновите профиль.');
     setPending(action);
-    setFailure('');
-    setNotice('');
     try {
       if (action === 'logout') {
         await update({ action });
+        notify('success', 'Вы вышли из профиля');
       } else if (action === 'share') {
         const result = await update({ action });
         if (!result.token || !result.expires) throw new Error();
@@ -155,7 +180,7 @@ function ProfileEditor({ accountState }: { accountState: ReturnType<typeof usePr
               ? 'Не удалось выйти. Попробуйте ещё раз.'
               : 'Проверьте подключение к интернету и попробуйте ещё раз.';
       if (action === 'import') throw new Error(message, { cause: e });
-      setFailure(message);
+      notify('error', message);
     } finally {
       setPending('');
     }
@@ -168,18 +193,16 @@ function ProfileEditor({ accountState }: { accountState: ReturnType<typeof usePr
       document.getElementById('preferences')?.focus();
       return;
     }
-    setFailure('');
-    setNotice('');
     setPending(remove ? 'delete' : 'save');
     try {
       const result = await changeProfile(values.revision, remove ? null : values);
       const stored = result.state.profile;
+      showSuccess(remove ? 'Профиль удалён' : 'Профиль сохранён', result.cleanupFailed);
       if (stored && online && updateResult) {
         reassess(stored.revision);
         void navigate('/');
         return;
       }
-      showSuccess(remove ? 'Профиль удалён' : 'Профиль сохранён', result.cleanupFailed);
       if (stored && from === 'analysis' && photo && !result.cleanupFailed)
         void navigate('/', { replace: true });
     } catch (reason) {
@@ -187,7 +210,8 @@ function ProfileEditor({ accountState }: { accountState: ReturnType<typeof usePr
         setDraft(values);
         await refetch();
       } else {
-        setFailure(
+        notify(
+          'error',
           remove
             ? 'Не удалось удалить профиль. Попробуйте ещё раз.'
             : 'Не удалось сохранить профиль. Проверьте подключение и повторите попытку.',
@@ -205,7 +229,7 @@ function ProfileEditor({ accountState }: { accountState: ReturnType<typeof usePr
   }
 
   return (
-    <Stack className={styles.profile} gap="sm">
+    <Stack ref={editor} className={styles.profile} gap="sm">
       <Group justify="space-between" gap="xs">
         <Title order={1} className={styles.title}>
           Профиль
@@ -223,11 +247,6 @@ function ProfileEditor({ accountState }: { accountState: ReturnType<typeof usePr
           </ActionIcon>
         )}
       </Group>
-      {failure && (
-        <Alert color="red" role="alert">
-          {failure}
-        </Alert>
-      )}
       <ImportDialog
         replace={!!profile || !!draft}
         busy={busy}
@@ -340,7 +359,8 @@ function ProfileEditor({ accountState }: { accountState: ReturnType<typeof usePr
             </div>
           </fieldset>
           {(isError || stale) && (
-            <Alert
+            <Notification
+              withCloseButton={false}
               color="orange"
               title={stale ? 'Профиль изменён в другой вкладке' : 'Не удалось обновить профиль'}
             >
@@ -356,22 +376,15 @@ function ProfileEditor({ accountState }: { accountState: ReturnType<typeof usePr
                   const result = await refetch();
                   if (result.isSuccess && stale) {
                     setDraft(null);
-                    setFailure('');
                     setChecked(false);
                   }
                 }}
               >
                 {stale ? 'Загрузить новую версию' : 'Повторить'}
               </Button>
-            </Alert>
+            </Notification>
           )}
           <Stack gap="sm" aria-live="polite">
-            {notice && (
-              <Group gap="sm" role="status">
-                <IconCheck size={20} aria-hidden="true" />
-                <Text fw={600}>{notice}</Text>
-              </Group>
-            )}
             {updateResult && (
               <Text c="dimmed" size="sm">
                 {online

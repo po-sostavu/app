@@ -7,6 +7,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import { profileKey } from '@/entities/profile';
 
 import { record } from '@/shared/analytics';
+import { useNotify } from '@/shared/ui';
 
 import { Failure, codeOf } from '../api/client';
 import { api, ensureGuest } from '../api/runtime';
@@ -18,6 +19,7 @@ import { expired } from './ticket';
 export const balanceKey = ['guest-balance'] as const;
 const channelName = 'posostavu-balance';
 const activationName = 'posostavu-pack-v1';
+let channel: BroadcastChannel | null = null;
 
 function read() {
   try {
@@ -44,19 +46,22 @@ function openChannel() {
   }
 }
 
-function notify() {
-  const channel = openChannel();
+function broadcastBalance() {
   channel?.postMessage('changed');
-  channel?.close();
 }
 
 export function refreshBalance(client: QueryClient) {
   void client.invalidateQueries({ queryKey: balanceKey });
-  notify();
+  broadcastBalance();
 }
 
-export function useAllowance(onSessionLost: () => void) {
+export function useAllowance(
+  signedIn: boolean,
+  missingSession: boolean,
+  onSessionLost: () => void,
+) {
   const client = useQueryClient();
+  const notify = useNotify();
   const { online } = useNetwork();
   const [pending, setPending] = useState(read);
   function remember(value: Activation | null) {
@@ -65,8 +70,9 @@ export function useAllowance(onSessionLost: () => void) {
   }
   const active = useRef<AbortController | null>(null);
   const query = useQuery({
-    queryKey: balanceKey,
-    enabled: online,
+    queryKey: signedIn ? balanceKey : ['guest-session'],
+    enabled: online && (signedIn || missingSession),
+    gcTime: 0,
     queryFn: async ({ signal }) => {
       let renewed = false;
       const balance = await ensureGuest(signal, () => {
@@ -75,7 +81,9 @@ export function useAllowance(onSessionLost: () => void) {
         remember(null);
         onSessionLost();
       });
-      if (renewed) await client.resetQueries({ queryKey: profileKey });
+      if (signal.aborted) throw new Failure('cancelled');
+      if (renewed || missingSession || balance.guest)
+        await client.resetQueries({ queryKey: profileKey });
       return balance;
     },
     networkMode: 'always',
@@ -89,10 +97,16 @@ export function useAllowance(onSessionLost: () => void) {
     },
   });
   useEffect(() => {
-    const channel = openChannel();
+    if (signedIn && query.error && codeOf(query.error) === 'timeout') {
+      record({ kind: 'request_failed', reason: 'timeout' });
+    }
+  }, [signedIn, query.error]);
+  useEffect(() => {
+    channel = openChannel();
     if (channel) channel.onmessage = () => void client.invalidateQueries({ queryKey: balanceKey });
     return () => {
       channel?.close();
+      channel = null;
       active.current?.abort();
     };
   }, [client]);
@@ -114,14 +128,16 @@ export function useAllowance(onSessionLost: () => void) {
       if (controller.signal.aborted) throw new Failure('cancelled');
       client.setQueryData(balanceKey, balance);
       remember(null);
-      notify();
+      broadcastBalance();
       return value.offer.checks;
     },
+    onSuccess: (checks) => notify('success', 'Добавлено ' + checks + ' проверок'),
     onSettled: () => {
       active.current = null;
     },
-    onError: (e) => {
+    onError: (e, { controller }) => {
       const code = codeOf(e);
+      if (controller.signal.aborted || code === 'cancelled') return;
       if (
         [
           'invalid_pack',
@@ -133,8 +149,17 @@ export function useAllowance(onSessionLost: () => void) {
           'unsupported',
           'invalid_key',
         ].includes(code)
-      )
+      ) {
         remember(null);
+        notify(
+          'error',
+          code === 'balance_full'
+            ? 'Весь пакет не поместится на счёте. Выберите меньший.'
+            : code === 'balance_remaining' || code === 'unsupported'
+              ? 'Сейчас покупка недоступна. Обновите страницу и попробуйте позже.'
+              : 'Условия изменились. Проверьте стоимость и выберите пакет заново.',
+        );
+      }
       record({
         kind: 'request_failed',
         reason: code === 'offline' || code === 'timeout' ? code : 'response',
@@ -143,7 +168,7 @@ export function useAllowance(onSessionLost: () => void) {
       refreshBalance(client);
     },
   });
-  const { isSuccess, reset } = pack;
+  const { reset } = pack;
   const clear = useCallback(() => {
     active.current?.abort();
     reset();
@@ -151,12 +176,7 @@ export function useAllowance(onSessionLost: () => void) {
     setPending(null);
     void client.resetQueries({ queryKey: balanceKey });
   }, [client, reset]);
-  useEffect(() => {
-    if (!isSuccess) return;
-    const timeout = setTimeout(reset, 5000);
-    return () => clearTimeout(timeout);
-  }, [isSuccess, reset]);
-  const balance = query.isError ? undefined : query.data;
+  const balance = signedIn && !query.isError ? query.data : undefined;
   const exhausted = balance && !balance.guest && empty(balance);
   function claim(offer: Offer) {
     if (!balance || balance.guest || pack.isPending || active.current) return;
@@ -178,11 +198,9 @@ export function useAllowance(onSessionLost: () => void) {
     clear,
     exhausted,
     claim,
-    error: query.error ? codeOf(query.error) : null,
+    error: query.error && !query.isFetching && signedIn ? codeOf(query.error) : null,
     claiming: pack.isPending,
     pendingOffer: !pack.isPending ? pending?.offer : undefined,
-    credited: pack.data,
-    rejection: !pending && pack.isError ? codeOf(pack.error) : null,
     refreshing: query.isFetching,
     refresh: () => void query.refetch(),
   };

@@ -18,7 +18,7 @@ import {
   removeOriginal,
   storeOriginal,
 } from './original-store';
-import { keepTicket, restoreTicket } from './session';
+import { clearAppTicket, keepTicket, restoreTicket } from './session';
 import { expired, lifetime, originalRef } from './ticket';
 import type { Ticket } from './ticket';
 import { balanceKey, refreshBalance, useAllowance } from './use-allowance';
@@ -39,7 +39,7 @@ function report(error: unknown) {
 
 export function useOperation() {
   const client = useQueryClient();
-  const { data: profile, provider, signedIn } = useProfile();
+  const { data: profile, provider, signedIn, missingSession } = useProfile();
   const lastIdentity = useRef(provider);
   const [photo, setPhoto] = useState<LabelPhoto | null>(null);
   const [original, setOriginal] = useState<LabelFrame | null>(null);
@@ -127,14 +127,18 @@ export function useOperation() {
     client.removeQueries({ queryKey: ['check'] });
   }, [client, remember, resetPost, frameKey]);
 
-  const allowance = useAllowance(() => {
+  const allowance = useAllowance(signedIn, missingSession, () => {
+    clearAppTicket();
     clearOriginals();
     if (ticket) forget();
   });
   const clearAllowance = allowance.clear;
   useEffect(() => pruneOriginals(), []);
   useEffect(() => {
-    if (provider === 'guest') clearOriginals();
+    if (provider === 'guest') {
+      clearAppTicket();
+      clearOriginals();
+    }
   }, [provider]);
   useEffect(() => {
     const previous = lastIdentity.current;
@@ -143,14 +147,13 @@ export function useOperation() {
     if (previous !== 'guest') {
       forget();
       clearAllowance();
-    } else if (signedIn) {
-      refreshBalance(client);
     }
-  }, [provider, signedIn, client, forget, clearAllowance]);
+  }, [provider, forget, clearAllowance]);
   useEffect(() => {
     if (!ticket) return;
     const timeout = setTimeout(
       () => {
+        clearAppTicket(ticket.key);
         void client.invalidateQueries({ queryKey: resultKey(ticket.key) });
       },
       Math.max(0, ticket.started + lifetime - Date.now()),

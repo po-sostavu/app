@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-import { Anchor, Button, Paper, Stack, Text, Title } from '@mantine/core';
+import { Anchor, Button, Notification, Paper, Stack, Text, Title } from '@mantine/core';
 import { useNetwork } from '@mantine/hooks';
 import { IconRefresh, IconScan, IconShoppingBag, IconUserCircle } from '@tabler/icons-react';
 import { Link } from 'react-router';
@@ -9,8 +9,6 @@ import { useCheck } from '@/features/check';
 import { LoginDialog } from '@/features/login';
 
 import { useProfile } from '@/entities/profile';
-
-import { record } from '@/shared/analytics';
 
 import { Answer } from './answer';
 import { Feedback } from './feedback';
@@ -89,7 +87,7 @@ export function HomePage() {
   return (
     <Stack className={styles.flow}>
       <Paper className={styles.check} data-empty={!photo && showPicker}>
-        <Stack gap="sm" className={styles.actions}>
+        <Stack gap="var(--app-control-gap)" className={styles.actions}>
           {showPicker ? (
             <PhotoPicker photo={photo} onChange={choose} onPreparing={setPreparing} />
           ) : (
@@ -103,7 +101,6 @@ export function HomePage() {
               component={Link}
               to="/limits"
               leftSection={<IconShoppingBag size={20} aria-hidden="true" />}
-              onClick={() => record({ kind: 'limits_opened' })}
             >
               {allowance.exhausted ? 'Проверки закончились. Выбрать пакет' : 'Уточнить остаток'}
             </Button>
@@ -142,18 +139,22 @@ export function HomePage() {
               </Button>
             ) : (
               <>
-                {(photo || isError) && (
-                  <Text ta="center" size="sm" c="dimmed">
-                    {isError
-                      ? 'Не удалось открыть профиль. Попробуйте ещё раз.'
-                      : 'Расскажите, какой шампунь вы ищете.'}
-                  </Text>
+                {isError ? (
+                  <Notification color="red" withCloseButton={false}>
+                    Не удалось открыть профиль. Попробуйте ещё раз.
+                  </Notification>
+                ) : (
+                  photo && (
+                    <Text ta="center" size="sm" c="dimmed">
+                      Расскажите, какой шампунь вы ищете.
+                    </Text>
+                  )
                 )}
                 <Button
                   component={Link}
                   to="/profile"
                   state={{ from: 'analysis' }}
-                  leftSection={<IconUserCircle size={20} aria-hidden="true" />}
+                  display="grid"
                   variant={photo ? 'filled' : 'subtle'}
                   aria-disabled={preparing}
                   onClick={(event) => {

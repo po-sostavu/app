@@ -21,6 +21,7 @@ import (
 	"github.com/po-sostavu/app/apps/api/internal/platform/httpserver"
 	"github.com/po-sostavu/app/apps/api/internal/platform/lifecycle"
 	"github.com/po-sostavu/app/apps/api/internal/platform/postgres"
+	"github.com/po-sostavu/app/apps/api/internal/tracking/infrastructure/posthog"
 )
 
 func main() {
@@ -72,6 +73,13 @@ func run() int {
 	app := httpserver.New(requestCtx, cfg.HTTP, db, cfg.Database.QueryTimeout, logger)
 	store := ledgerdb.Ledger{DB: db, Timeout: cfg.Database.QueryTimeout}
 	ledger := command.Ledger{Store: store}
+	if analytics := posthog.New(cfg.PostHogHost, cfg.PostHogToken, logger); analytics != nil {
+		defer analytics.Close()
+		ledger.Events = analytics
+		analysishttp.RegisterAnalytics(app, ledger, analytics)
+	} else {
+		analysishttp.RegisterAnalytics(app, ledger, nil)
+	}
 	analysishttp.RegisterGuest(app, ledger)
 	analysishttp.RegisterProfiles(app, command.Profiles{Store: store, Identity: command.DemoIdentity{}})
 	commonStore := ledgerdb.Common{DB: db, Timeout: cfg.Database.QueryTimeout}

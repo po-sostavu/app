@@ -3,7 +3,7 @@ import type { Problem } from '../api/client';
 export function explanation(code: Problem) {
   switch (code) {
     case 'unreadable_label':
-      return 'Обрежьте фото так, чтобы остались все строки состава, или снимите этикетку ближе. Проверку не списали.';
+      return 'Снимите список ингредиентов ближе и без бликов. Проверку не списали.';
     case 'invalid_photo':
     case 'payload_too_large':
       return 'Не удалось разобрать фото. Поднесите камеру ближе и переснимите весь список без бликов.';
