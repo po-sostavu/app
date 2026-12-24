@@ -75,7 +75,7 @@ function FullPhoto({ frame }: { frame: LabelFrame }) {
   );
 }
 
-const resultLabel = 'Проанализированная фотография';
+const resultLabel = 'Исходное фото';
 
 export function PhotoViewer({
   frame,

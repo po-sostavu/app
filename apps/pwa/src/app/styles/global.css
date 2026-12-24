@@ -1,22 +1,12 @@
-html {
-  scrollbar-gutter: stable;
-  scroll-padding-top: calc(76px + env(safe-area-inset-top, 0px));
-  scroll-padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px));
-}
-@supports not (scrollbar-gutter: stable) {
-  html {
-    overflow-y: scroll;
-  }
+html,
+body,
+#root {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
 }
 body {
   margin: 0;
-}
-/* The root already reserves the scrollbar, including while a modal is open. */
-html body[data-scroll-locked] {
-  margin-right: 0 !important;
-}
-#root {
-  min-height: 100dvh;
 }
 
 :focus-visible {
@@ -48,12 +38,5 @@ html body[data-scroll-locked] {
     animation: none !important;
     transition: none !important;
     scroll-behavior: auto !important;
-  }
-}
-
-@media (orientation: landscape) and (max-height: 32em) {
-  html {
-    scroll-padding-top: calc(52px + env(safe-area-inset-top, 0px));
-    scroll-padding-bottom: calc(52px + env(safe-area-inset-bottom, 0px));
   }
 }

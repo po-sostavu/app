@@ -1,19 +1,21 @@
 .shell {
   display: flex;
   flex-direction: column;
-  min-height: 100dvh;
+  height: 100dvh;
+  overflow: hidden;
 }
 .shell .main {
   display: flex;
-  flex: 1 0 auto;
+  flex: 1 1 0;
   min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: none;
+  scroll-padding-block: var(--mantine-spacing-sm);
+  scrollbar-gutter: stable;
   padding-block: var(--app-shell-padding);
 
   padding-left: max(var(--app-shell-padding), env(safe-area-inset-left, 0px));
   padding-right: max(var(--app-shell-padding), env(safe-area-inset-right, 0px));
-}
-.main[data-guest] {
-  padding-bottom: max(var(--app-shell-padding), env(safe-area-inset-bottom, 0px));
 }
 .main:focus {
   outline: none;
@@ -27,7 +29,7 @@
 }
 .shell .header,
 .shell .footer {
-  position: sticky;
+  position: relative;
   flex: none;
   height: auto;
 
@@ -108,6 +110,9 @@
   }
 }
 @media (min-width: 62em) {
+  .shell .main {
+    scrollbar-gutter: stable both-edges;
+  }
   .desktop {
     display: block;
   }
@@ -144,9 +149,6 @@
   .shell .main {
     padding-block: var(--mantine-spacing-sm);
   }
-  .main[data-guest] {
-    padding-bottom: max(var(--mantine-spacing-sm), env(safe-area-inset-bottom, 0px));
-  }
   .toolbar,
   .brand {
     min-height: 44px;
@@ -170,11 +172,8 @@
     height: 18px;
   }
 }
-@media (max-height: 22em) {
+@media (max-height: 39em) {
   .shell .main {
-    padding-block: var(--mantine-spacing-xs);
-  }
-  .main[data-guest] {
-    padding-bottom: max(var(--mantine-spacing-xs), env(safe-area-inset-bottom, 0px));
+    padding-block: 2px;
   }
 }
