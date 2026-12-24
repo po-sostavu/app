@@ -89,8 +89,8 @@ func (l lostCommit) Update(ctx context.Context, o command.Owner, k string, w com
 func TestSubmitRecoverAndReassess(t *testing.T) {
 	a, b := testStore(t), testStore(t)
 	cache, label, doc := sampleCommon(t, a)
-	guest := createGuest(t, a, 1)
-	other := createGuest(t, b, 1)
+	guest := createMember(t, a, 1)
+	other := createMember(t, b, 1)
 	services := new(testServices)
 	entered, resume := make(chan struct{}), make(chan struct{})
 	reader := testReader(func(ctx context.Context) (domain.Label, error) {
@@ -167,7 +167,7 @@ func TestRejectedJobCannotRestart(t *testing.T) {
 		{"shutdown", nil, command.ErrUnknown},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			guest := createGuest(t, db, 1)
+			guest := createMember(t, db, 1)
 			services := new(testServices)
 			entered := make(chan struct{})
 			reader := testReader(func(ctx context.Context) (domain.Label, error) {

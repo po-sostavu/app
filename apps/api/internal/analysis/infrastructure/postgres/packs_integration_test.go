@@ -30,7 +30,7 @@ func TestCheckoutAcrossPools(t *testing.T) {
 	a, b := testStore(t), testStore(t)
 	credits := new(testCredits)
 	services := [2]command.Ledger{{Store: a, Events: credits}, {Store: b, Events: credits}}
-	s := createGuest(t, a, 7)
+	s := createMember(t, a, 7)
 	packs := domain.Packs()
 	if _, err := services[0].Purchase(ctx, s, request(s, 0).Key, "unsupported"); !errors.Is(err, domain.ErrPack) {
 		t.Fatal("unknown offer")
@@ -85,7 +85,7 @@ func TestCheckoutDuringSettlement(t *testing.T) {
 	ctx := t.Context()
 	a, b := testStore(t), testStore(t)
 	fixture := receiptFixture(t, a)
-	s := createGuest(t, a, 1)
+	s := createMember(t, a, 1)
 	first, peer := command.Ledger{Store: a}, command.Ledger{Store: b}
 	original, err := first.Purchase(ctx, s, request(s, 0).Key, domain.LegacyPackID)
 	if err != nil || original.Free != 1 || original.Paid != 20 {
@@ -118,7 +118,7 @@ func TestCheckoutDuringSettlement(t *testing.T) {
 func TestRejectedPackIsNotRetriedAfterSpend(t *testing.T) {
 	ctx := t.Context()
 	store := testStore(t)
-	s := createGuest(t, store, 0)
+	s := createMember(t, store, 0)
 	owner := s.Owner()
 	setPaid := func(paid int) {
 		t.Helper()
@@ -144,7 +144,7 @@ func TestRejectedPackIsNotRetriedAfterSpend(t *testing.T) {
 func TestLegacyPackReplay(t *testing.T) {
 	ctx := t.Context()
 	a, b := testStore(t), testStore(t)
-	s := createGuest(t, a, 0)
+	s := createMember(t, a, 0)
 	key := request(s, 0).Key
 	credits := new(testCredits)
 	first, second := command.Ledger{Store: a, Events: credits}, command.Ledger{Store: b, Events: credits}

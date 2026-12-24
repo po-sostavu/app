@@ -35,19 +35,23 @@ func testStore(t *testing.T) Ledger {
 	return Ledger{DB: db, Timeout: 3 * time.Second}
 }
 
-func createGuest(t *testing.T, l Ledger, free int) command.Session {
+func createMember(t *testing.T, l Ledger, free int) command.Session {
 	t.Helper()
 	api := command.Ledger{Store: l}
 	s, b, err := api.Open(t.Context(), command.Session{})
-	if err != nil || b.Free != 10 || b.Paid != 0 {
+	if err != nil || !b.Guest || b.Free != 10 || b.Paid != 0 {
 		t.Fatalf("open: %v", err)
 	}
 	id := s.Owner()
 	t.Cleanup(func() { _, _ = l.DB.Exec("DELETE FROM analysis_guest WHERE guest_hash=$1", id[:]) })
+	profiles := command.Profiles{Store: l, Identity: command.DemoIdentity{}}
+	if _, err = profiles.Change(t.Context(), s, request(s, 200).Key, command.ProfileChange{Action: "login", Provider: "vk"}); err != nil {
+		t.Fatal(err)
+	}
 	if _, err = l.DB.Exec("UPDATE analysis_guest SET free_remaining=$2 WHERE guest_hash=$1", id[:], free); err != nil {
 		t.Fatal(err)
 	}
-	if same, b, err := api.Open(t.Context(), s); err != nil || same != s || b.Free != free {
+	if same, b, err := api.Open(t.Context(), s); err != nil || same != s || b.Guest || b.Free != free {
 		t.Fatalf("existing guest: %v", err)
 	}
 	return s
@@ -87,7 +91,7 @@ func TestLastUnitAndReplayAcrossPools(t *testing.T) {
 	ctx := t.Context()
 	a, b := testStore(t), testStore(t)
 	fixture := receiptFixture(t, a)
-	s := createGuest(t, a, 1)
+	s := createMember(t, a, 1)
 	services := [2]command.Ledger{{Store: a}, {Store: b}}
 	var permits [2]command.Permit
 	errs := simultaneous(func(i int) error {
@@ -125,7 +129,7 @@ func TestLastUnitAndReplayAcrossPools(t *testing.T) {
 	if _, _, err := peer.Begin(ctx, req); !errors.Is(err, command.ErrKeyConflict) {
 		t.Errorf("changed input: %v", err)
 	}
-	if _, err := peer.Result(ctx, createGuest(t, a, 10), req.Key); !errors.Is(err, command.ErrNotFound) {
+	if _, err := peer.Result(ctx, createMember(t, a, 10), req.Key); !errors.Is(err, command.ErrNotFound) {
 		t.Errorf("other owner: %v", err)
 	}
 	if _, _, err := peer.Begin(ctx, request(s, 7)); !errors.Is(err, command.ErrNoChecks) {
@@ -153,7 +157,7 @@ func TestDemoAcrossPools(t *testing.T) {
 	a, b := testStore(t), testStore(t)
 	fixture := receiptFixture(t, a)
 	services := [2]command.Ledger{{Store: a}, {Store: b}}
-	s := createGuest(t, a, 0)
+	s := createMember(t, a, 0)
 	errs := simultaneous(func(i int) error {
 		_, err := services[i].Activate(ctx, s, request(s, i).Key)
 		return err
@@ -203,7 +207,7 @@ func TestReceiptFailureRollsBackDebit(t *testing.T) {
 	db := testStore(t)
 	fixture := receiptFixture(t, db)
 	api := command.Ledger{Store: db}
-	s := createGuest(t, db, 1)
+	s := createMember(t, db, 1)
 	req := request(s, 5)
 	p, _, err := api.Begin(ctx, req)
 	if err != nil {
@@ -231,7 +235,7 @@ func TestInterruptedAttempt(t *testing.T) {
 	ctx := t.Context()
 	db := testStore(t)
 	api := command.Ledger{Store: db}
-	s := createGuest(t, db, 1)
+	s := createMember(t, db, 1)
 	owner := s.Owner()
 	req := request(s, 1)
 	_, err := db.DB.ExecContext(ctx, `INSERT INTO analysis_operation (guest_hash,request_key,kind,input_hash,started_at,state)
@@ -266,7 +270,7 @@ func TestInterruptedAttempt(t *testing.T) {
 func TestOperationUsesOneDatabaseInstant(t *testing.T) {
 	ctx := t.Context()
 	db := testStore(t)
-	s := createGuest(t, db, 1)
+	s := createMember(t, db, 1)
 	req := request(s, 2)
 	id := s.Owner()
 	var start time.Time
@@ -297,7 +301,7 @@ func TestReceiptExpiry(t *testing.T) {
 	ctx := t.Context()
 	db := testStore(t)
 	api := command.Ledger{Store: db}
-	s := createGuest(t, db, 0)
+	s := createMember(t, db, 0)
 	owner := s.Owner()
 	req := request(s, 7)
 	_, err := db.DB.ExecContext(ctx, `INSERT INTO analysis_operation (guest_hash,request_key,kind,input_hash,started_at,state,failure)

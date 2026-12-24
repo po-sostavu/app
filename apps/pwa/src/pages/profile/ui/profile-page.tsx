@@ -25,7 +25,7 @@ import {
   IconShare,
   IconTrash,
 } from '@tabler/icons-react';
-import { Link, useNavigate } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 
 import { useCheck } from '@/features/check';
 
@@ -64,7 +64,9 @@ export function ProfilePage() {
     update,
     revision,
   } = useProfile();
-  const { canReassess, reassess, forget } = useCheck();
+  const { canReassess, reassess, forget, photo } = useCheck();
+  const from = useLocation().state?.from;
+  const login = useRef<HTMLButtonElement>(null);
   const { online } = useNetwork();
   const navigate = useNavigate();
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -144,6 +146,12 @@ export function ProfilePage() {
           value: include ? values : undefined,
         });
         showSuccess('Вход выполнен', result.cleanupFailed);
+        if (!result.cleanupFailed) {
+          if (from === 'limits') void navigate('/limits', { replace: true });
+          else if (result.state.profile && (from === 'analysis' || photo))
+            void navigate('/', { replace: from === 'analysis' });
+          else if (!result.state.profile) preferences.current?.focus();
+        }
       }
     } catch (e) {
       if (e instanceof ProfileConflict) {
@@ -183,6 +191,8 @@ export function ProfilePage() {
         return;
       }
       showSuccess(remove ? 'Профиль удалён' : 'Профиль сохранён', result.cleanupFailed);
+      if (stored && provider !== 'guest' && from === 'analysis' && photo && !result.cleanupFailed)
+        void navigate('/', { replace: true });
     } catch (reason) {
       if (reason instanceof ProfileConflict) {
         setDraft(values);
@@ -234,12 +244,13 @@ export function ProfilePage() {
             <>
               <Text fw={700}>Вход в профиль</Text>
               <Text size="sm" c="dimmed">
-                Выберите способ входа или оставайтесь гостем. Реальный аккаунт не подключается.
+                Для проверки состава выберите способ входа. Доступ к аккаунтам не запрашиваем.
               </Text>
               <Group grow wrap="nowrap" gap="sm">
                 <Button
                   px="xs"
                   variant="light"
+                  ref={login}
                   leftSection={<IconBrandVk size={21} />}
                   disabled={busy || stale || !online}
                   onClick={() => void account('vk')}
@@ -440,13 +451,25 @@ export function ProfilePage() {
               </Text>
             )}
             {profile && !legacy && !changed && !stale ? (
-              <Button
-                component={Link}
-                to="/"
-                leftSection={<IconScan size={20} aria-hidden="true" />}
-              >
-                К анализу состава
-              </Button>
+              provider === 'guest' ? (
+                <Button
+                  type="button"
+                  onClick={() => {
+                    login.current?.focus();
+                    login.current?.scrollIntoView({ block: 'center' });
+                  }}
+                >
+                  Выбрать способ входа
+                </Button>
+              ) : (
+                <Button
+                  component={Link}
+                  to="/"
+                  leftSection={<IconScan size={20} aria-hidden="true" />}
+                >
+                  К анализу состава
+                </Button>
+              )
             ) : (
               <Button
                 type="submit"

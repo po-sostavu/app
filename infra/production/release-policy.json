@@ -1,4 +1,4 @@
 {
   "rollback_compatible": true,
-  "scope": "0.5.0 adds profile tables in migration 000006. API 0.4.1 can use the migrated database with the existing OpenAI configuration. The previous PWA keeps local profiles. The updated PWA retains balances on API 0.4.1 but server profiles require API 0.5.0. Do not roll back the schema. See docs/releases/0.5.0.md."
+  "scope": "0.5.0 adds profile tables in migration 000006. API 0.4.1 can use the migrated database with the existing OpenAI configuration. The previous PWA keeps local profiles and needs an update to sign in. Stored balances are preserved. Server profiles and login require API 0.5.0. Do not roll back the schema. See docs/releases/0.5.0.md."
 }

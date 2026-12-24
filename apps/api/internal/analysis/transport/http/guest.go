@@ -25,6 +25,7 @@ type packOffer struct {
 }
 
 type balanceResponse struct {
+	Guest   bool        `json:"guest"`
 	Free    int         `json:"free"`
 	Paid    int         `json:"paid"`
 	Demo    int         `json:"demo"` // v1 clients read the same checks from this field.
@@ -33,6 +34,9 @@ type balanceResponse struct {
 }
 
 func balance(b domain.Balance) balanceResponse {
+	if b.Guest {
+		return balanceResponse{Guest: true, ResetAt: b.NextReset(), Offers: []packOffer{}}
+	}
 	packs := domain.Packs()
 	offers := make([]packOffer, 0, len(packs))
 	for _, p := range packs {
@@ -130,6 +134,9 @@ func RegisterGuest(app *fiber.App, ledger command.Ledger) {
 }
 
 func problem(c *fiber.Ctx, err error) error {
+	if errors.Is(err, domain.LoginRequired) {
+		return httpserver.RespondError(c, 403, string(domain.LoginRequired), "Войдите в профиль, чтобы продолжить")
+	}
 	if errors.Is(err, domain.ErrPack) {
 		return httpserver.RespondError(c, 400, "invalid_pack", "Такого пакета нет. Обновите список и выберите пакет заново")
 	}

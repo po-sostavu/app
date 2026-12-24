@@ -119,12 +119,16 @@
   }
   .nav {
     display: flex;
+    align-items: center;
+    min-height: 0;
     height: auto;
     padding: 0;
   }
   .navLink {
     gap: 8px;
-    min-width: 8.5rem;
+    min-width: 7.5rem;
+    min-height: 44px;
+    border-radius: var(--mantine-radius-md);
     padding-inline: 14px;
     flex-direction: row;
     font-size: 0.9375rem;

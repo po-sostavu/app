@@ -33,7 +33,11 @@ func TestSessionBoundary(t *testing.T) {
 	}
 	defer func() { _ = db.Close() }()
 	app := httpserver.New(t.Context(), cfg.HTTP, db, cfg.Database.QueryTimeout, slog.New(slog.NewJSONHandler(io.Discard, nil)))
-	RegisterGuest(app, command.Ledger{Store: ledgerdb.Ledger{DB: db, Timeout: cfg.Database.QueryTimeout}})
+	store := ledgerdb.Ledger{DB: db, Timeout: cfg.Database.QueryTimeout}
+	ledger := command.Ledger{Store: store}
+	RegisterGuest(app, ledger)
+	RegisterProfiles(app, command.Profiles{Store: store, Identity: command.DemoIdentity{}})
+	RegisterChecks(app, nil, ledger)
 	const origin = "https://guest.example"
 	var cookie *http.Cookie
 	call := func(method, path, from, key string, status int, payload ...string) balanceResponse {
@@ -84,7 +88,7 @@ func TestSessionBoundary(t *testing.T) {
 	call("POST", "session", "https://guest.example.invalid", "", 403)
 	call("POST", "session", "http://guest.example", "", 403)
 	b := call("POST", "session", origin, "", 200)
-	if cookie == nil || b.Free != 10 || b.Demo != 0 || b.Paid != 0 || len(b.Offers) != 3 || b.Offers[0].Payment != "test" || b.Offers[0].Checks != 5 || b.Offers[0].Price != 69 {
+	if cookie == nil || !b.Guest || b.Free != 0 || b.Demo != 0 || b.Paid != 0 || len(b.Offers) != 0 {
 		t.Fatal("session creation")
 	}
 	s, err := command.ParseSession(cookie.Value)
@@ -96,6 +100,25 @@ func TestSessionBoundary(t *testing.T) {
 	call("POST", "session", origin, "", 200)
 	call("POST", "demo-packs", origin, "invalid", 400)
 	const key = "b4d1f616-93bd-4485-b578-e3d9945eef91"
+	call("POST", "packs", origin, key, 403, `{"offer_id":"checks-5-v1"}`)
+	call("POST", "demo-packs", origin, key, 403)
+	call("POST", "checks", origin, key, 403)
+	call("POST", "recalculations", origin, key, 403)
+	call("GET", "checks/"+key, "", "", 403)
+	call("POST", "profile", origin, "b4d1f616-93bd-4485-b578-e3d9945eefb1", 200, `{"action":"save","settings":{"preferences":"abc","price_categories":[]}}`)
+	call("POST", "checks", origin, key, 403)
+	if v := call("GET", "limits", "", "", 200); !v.Guest || len(v.Offers) > 0 || v.Free != 0 {
+		t.Fatal("settings grant access")
+	}
+	saved, err := store.ReadProfile(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	call("POST", "profile", origin, "b4d1f616-93bd-4485-b578-e3d9945eefb2", 200, `{"action":"login","provider":"yandex","revision":"`+saved.Revision+`"}`)
+	b = call("GET", "limits", "", "", 200)
+	if b.Guest || b.Free != 10 || len(b.Offers) != 3 || b.Offers[0].Price != 69 || b.Offers[0].Payment != "test" {
+		t.Fatal("login did not unlock balance")
+	}
 	call("POST", "demo-packs", origin, key, 409)
 	if _, err = db.Exec("UPDATE analysis_guest SET free_remaining=0 WHERE guest_hash=$1", id[:]); err != nil {
 		t.Fatal(err)
@@ -125,4 +148,18 @@ func TestSessionBoundary(t *testing.T) {
 		}
 	}
 	call("POST", "demo-packs", origin, third, 409)
+	saved, err = store.ReadProfile(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	call("POST", "profile", origin, "b4d1f616-93bd-4485-b578-e3d9945eefb3", 200, `{"action":"delete","revision":"`+saved.Revision+`"}`)
+	if hidden := call("POST", "session", origin, "", 200); !hidden.Guest || hidden.Paid != 0 || len(hidden.Offers) != 0 {
+		t.Fatal("prices visible after deletion")
+	}
+	call("POST", "packs", origin, third, 403, choose)
+	call("POST", "profile", origin, "b4d1f616-93bd-4485-b578-e3d9945eefb4", 200, `{"action":"login","provider":"vk"}`)
+	if current := call("GET", "limits", "", "", 200); current.Guest || current.Free != 0 || current.Paid != 5 {
+		t.Fatal("login reset stored balance")
+	}
+
 }
