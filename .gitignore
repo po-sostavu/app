@@ -25,3 +25,8 @@ infra/production/in-progress.json
 infra/production/last-error.json
 *.dump
 *.tar.gz
+
+# Локальная сборка прокси и параметры AmneziaWG
+infra/production/proxy/proxy
+infra/production/proxy/*.conf
+*.uapi

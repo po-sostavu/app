@@ -1,0 +1,5 @@
+# Install beside compose.base.yaml and compose.openai.yaml on a host using the proxy.
+include:
+  - path:
+      - ./compose.base.yaml
+      - ./compose.openai.yaml

@@ -1,0 +1,10 @@
+services:
+  api:
+    environment:
+      HTTPS_PROXY: http://posostavu-openai:8888
+    networks: [openai]
+
+networks:
+  openai:
+    name: posostavu-openai
+    external: true
