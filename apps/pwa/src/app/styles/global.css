@@ -50,3 +50,10 @@ html body[data-scroll-locked] {
     scroll-behavior: auto !important;
   }
 }
+
+@media (orientation: landscape) and (max-height: 32em) {
+  html {
+    scroll-padding-top: calc(52px + env(safe-area-inset-top, 0px));
+    scroll-padding-bottom: calc(52px + env(safe-area-inset-bottom, 0px));
+  }
+}

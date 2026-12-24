@@ -48,9 +48,17 @@ Job deploy получает SSH-ключ только после одобрен�
 sudo install -d -o root -g root -m 0755 /opt/po-sostavu/deploy
 sudo install -d -o root -g root -m 0700 /opt/po-sostavu/secrets
 sudo install -o root -g root -m 0755 tools/delivery/bin/posostavu-deploy /usr/local/sbin/posostavu-deploy
-sudo install -o root -g root -m 0644 infra/production/compose.*.yaml infra/production/Caddyfile /opt/po-sostavu/deploy/
+sudo install -o root -g root -m 0644 infra/production/compose.database.yaml infra/production/Caddyfile /opt/po-sostavu/deploy/
 sudo install -o root -g root -m 0644 infra/postgres/init.sh /opt/po-sostavu/deploy/init.sh
 sudo install -o root -g root -m 0600 infra/production/config.example.json /opt/po-sostavu/deploy/config.json
+```
+
+Если на сервере используется [прокси OpenAI через AmneziaWG](../infra/production/proxy/README.md), установите три файла приложения по инструкции прокси. При обновлении сохраняйте имя `compose.base.yaml` для базовой конфигурации.
+
+Для установки без прокси достаточно одного файла приложения.
+
+```sh
+sudo install -o root -g root -m 0644 infra/production/compose.application.yaml /opt/po-sostavu/deploy/
 ```
 
 На VPS требуются Docker и Compose 2.30+ с `env_file.format: raw`. На обследованном сервере Compose 2.39.2. Обработчик собирается с CGO_ENABLED=0, компилятор Go и интерпретаторы на VPS ему не нужны.
@@ -74,6 +82,24 @@ sudo install -o root -g root -m 0600 infra/production/config.example.json /opt/p
 Для проверки состава ответственному за сервер нужно дополнить существующий `api.env` переменными `AI_PROVIDER`, `AI_BASE_URL`, `AI_API_KEY`, `AI_OCR_MODEL`, `AI_ANALYSIS_MODEL` по [правилам интеграции](recognition.md). Не изменяйте DB_PASSWORD. До слияния в main подтвердите наличие параметров и квоты без вывода значений. Локальный файл, артефакты и переменные PWA для этого не используются.
 
 Рабочие файлы `.env`, config.json, архивы и состояние CD исключены из Git. Примеры содержат пустые значения и не подходят для запуска.
+
+### Настройки API и обновление серверной команды
+
+[PRD-91](https://linear.app/po-sostavu/issue/PRD-91) исправляет несовместимость старой команды с настройками модели. Во время [первой попытки выкладки 0.4.1](https://github.com/po-sostavu/app/actions/runs/50727320821) команда проверяла длину каждой строки как пароль и отклонила `AI_PROVIDER` с ошибкой `invalid database secret`. Операция остановилась до резервного копирования и миграций. Старая версия продолжила обслуживать запросы.
+
+В `api.env` для MVP нужны действующий пароль БД и все пять полей из [примера](../infra/production/api.env.example). Файл сохраняют с окончаниями строк LF, без кавычек вокруг ключа. Для `openai` разрешён `https://api.openai.com/v1`, для `openrouter` — `https://openrouter.ai/api/v1`. Форматы моделей и ключи различаются, см. [параметры подключения](recognition.md#настройка-api). До перехода на OpenRouter установите обработчик с [PRD-92](https://linear.app/po-sostavu/issue/PRD-92). Для ручного возврата на 0.4.1 перед запуском прежнего API восстановите его настройки OpenAI из защищённого источника. Если доступ к ним отсутствует, используйте совместимый файл только с прежним `DB_PASSWORD` и оставьте распознавание отключённым. Не передавайте ключ OpenRouter старому API.
+
+Обработчик по-прежнему принимает файл с одним паролем для предыдущих установок. Такую конфигурацию нельзя считать готовой к распознаванию. В файлах мигратора и PostgreSQL поля модели запрещены.
+
+Команда `/usr/local/sbin/posostavu-deploy` установлена отдельно от образов приложения. Для её обновления ответственный за окружение выполняет следующие действия.
+
+1. Проверяет CI исправления и собирает `task cd:build` из проверенного коммита. Сверяет SHA-256 бинарника перед передачей и на VPS
+2. Проверяет активный SHA по `deploy/state.json` и `/healthz`, отсутствие `deploy/in-progress.json`, причину в `deploy/last-error.json` и отсутствие другой операции. При наличии журнала сначала выясняет состояние миграций и маршрута
+3. Под блокировкой `deploy/deployment.lock` сохраняет старый бинарник и атомарно заменяет его новым в том же каталоге, сохраняя владельца, группу и режим. Проверяет SHA-256 после замены. Ключ SSH, sudo, конфигурацию и файлы окружения не меняет
+4. Если отказ произошёл до миграций, `main` и активная версия не изменились и артефакт доступен, повторяет только неуспешный job CD с повторной проверкой манифеста и одобрением production
+5. При сбое новой команды возвращает сохранённый бинарник под той же блокировкой. Старый обработчик несовместим с расширенным `api.env`. Для возврата самого приложения применяется процедура ниже с совместимым обработчиком
+
+В CI подставляются случайные значения в серверный пример. Перед запуском стенда используется та же проверка файлов, что и при загрузке конфигурации команды на VPS. Тест не обращается к провайдеру.
 
 ## Выкладка и откат
 

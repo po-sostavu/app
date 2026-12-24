@@ -1,35 +1,40 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { record } from '@/shared/analytics';
 
+import { SessionMissing, profileBody } from './contract';
+import type { Action } from './contract';
+import { ProfileConflict } from './profile';
 import type { Preferences } from './profile';
-import { accessProfile } from './storage';
+import { readProfile, writeProfile } from './storage';
 
-const profileKey = ['local-profile'] as const;
+export const profileKey = ['profile'] as const;
 const channelName = 'posostavu-profile';
 
 function profileChannel() {
   try {
     return new BroadcastChannel(channelName);
   } catch {
-    // Browsers without BroadcastChannel re-read IndexedDB on focus.
     return undefined;
   }
 }
 
 export function useProfile() {
   const client = useQueryClient();
+  const pending = useRef<{ body: string; key: string } | null>(null);
   const query = useQuery({
     queryKey: profileKey,
-    queryFn: () => accessProfile(),
+    queryFn: ({ signal }) => readProfile(signal),
     networkMode: 'always',
     retry: false,
     gcTime: 0,
+    staleTime: 30000,
     refetchOnWindowFocus: 'always',
+    refetchOnReconnect: 'always',
   });
-
+  const state = query.error instanceof SessionMissing ? undefined : query.data;
   useEffect(() => {
     const channel = profileChannel();
     if (!channel) return;
@@ -37,16 +42,36 @@ export function useProfile() {
     return () => channel.close();
   }, [client]);
 
-  async function changeProfile(revision: string | null, value: Preferences | null) {
-    const profile = await accessProfile({ revision, value });
-    record({ kind: value ? 'profile_saved' : 'profile_deleted' });
-    await client.cancelQueries({ queryKey: profileKey });
-    client.setQueryData(profileKey, profile);
-    const channel = profileChannel();
-    channel?.postMessage('changed');
-    channel?.close();
-    return profile;
+  async function update(action: Action) {
+    if (!state) throw new SessionMissing();
+    const body = profileBody(state, action);
+    if (pending.current?.body !== body) pending.current = { body, key: crypto.randomUUID() };
+    const result = await writeProfile(state, action, body, pending.current.key);
+    pending.current = null;
+    if (action.action !== 'share') {
+      await client.cancelQueries({ queryKey: profileKey });
+      client.setQueryData(profileKey, result.state);
+      const channel = profileChannel();
+      channel?.postMessage('changed');
+      channel?.close();
+    }
+    return result;
   }
 
-  return { ...query, changeProfile };
+  async function changeProfile(revision: string | null, value: Preferences | null) {
+    if ((state?.profile?.revision ?? null) !== revision) throw new ProfileConflict();
+    const result = await update(value ? { action: 'save', value } : { action: 'delete' });
+    record({ kind: value ? 'profile_saved' : 'profile_deleted' });
+    return result;
+  }
+
+  return {
+    ...query,
+    data: state?.profile,
+    provider: state?.provider,
+    legacy: state?.legacy,
+    revision: state?.revision,
+    changeProfile,
+    update,
+  };
 }

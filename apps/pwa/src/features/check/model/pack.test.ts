@@ -12,6 +12,17 @@ const state = (free: number, demo: number) =>
   Response.json({ free, demo, paid: demo, offers: [offer], reset_at: '2027-01-01T00:00:00+03:00' });
 
 describe('current balance and recalculation', () => {
+  it('не показывает гостю даже ошибочно возвращённые предложения', () => {
+    expect(
+      readBalance({
+        guest: true,
+        free: 10,
+        paid: 5,
+        offers: [offer],
+        reset_at: '2027-01-01T00:00:00+03:00',
+      }),
+    ).toMatchObject({ guest: true, free: 0, paid: 0, offers: [] });
+  });
   it('ignores a historical activation response and reads the real balance', async () => {
     const send = vi
       .fn<typeof fetch>()

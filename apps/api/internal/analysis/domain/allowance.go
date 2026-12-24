@@ -20,6 +20,7 @@ var moscow = func() *time.Location {
 
 // Month is a PostgreSQL DATE represented as midnight UTC, not the reset instant.
 type Balance struct {
+	Guest bool // Hide the stored balance until a login is bound to this session.
 	Month time.Time
 	Free  int
 	Paid  int

@@ -19,13 +19,28 @@ import (
 	"github.com/po-sostavu/app/apps/api/internal/platform/httpserver"
 )
 
-func RegisterChecks(app *fiber.App, jobs *command.Jobs) {
+func RegisterChecks(app *fiber.App, jobs *command.Jobs, ledger command.Ledger) {
+	// Reject guests before decoding photos. The account checks again under the row lock.
+	signedIn := func(c *fiber.Ctx) error {
+		s, err := session(c)
+		if err != nil {
+			return problem(c, err)
+		}
+		b, err := ledger.Limits(c.UserContext(), s)
+		if err != nil {
+			return problem(c, err)
+		}
+		if b.Guest {
+			return problem(c, domain.LoginRequired)
+		}
+		return c.Next()
+	}
 	decoder := new(command.PhotoReader)
-	app.Post("/v1/checks", protect, submit(jobs, func(ct string, body []byte) (command.Submission, error) {
+	app.Post("/v1/checks", protect, signedIn, submit(jobs, func(ct string, body []byte) (command.Submission, error) {
 		return parsePhoto(decoder, ct, body)
 	}))
-	app.Post("/v1/recalculations", protect, submit(jobs, parseProfile))
-	app.Get("/v1/checks/:key", func(c *fiber.Ctx) error {
+	app.Post("/v1/recalculations", protect, signedIn, submit(jobs, parseProfile))
+	app.Get("/v1/checks/:key", signedIn, func(c *fiber.Ctx) error {
 		s, err := session(c)
 		if err != nil {
 			return problem(c, err)

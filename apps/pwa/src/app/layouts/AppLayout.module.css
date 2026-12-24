@@ -1,5 +1,13 @@
-.main {
+.shell {
+  display: flex;
+  flex-direction: column;
   min-height: 100dvh;
+}
+.shell .main {
+  flex: 1 0 auto;
+  min-height: 0;
+  padding-block: var(--app-shell-padding);
+
   padding-left: max(var(--app-shell-padding), env(safe-area-inset-left, 0px));
   padding-right: max(var(--app-shell-padding), env(safe-area-inset-right, 0px));
 }
@@ -13,21 +21,26 @@
   max-width: 680px;
   margin-inline: auto;
 }
-.header,
-.footer {
+.shell .header,
+.shell .footer {
+  position: sticky;
+  flex: none;
+  height: auto;
+
   padding-left: max(var(--app-shell-padding), env(safe-area-inset-left, 0px));
   padding-right: max(var(--app-shell-padding), env(safe-area-inset-right, 0px));
   border-color: var(--mantine-color-default-border);
   background: var(--app-surface);
 }
 .header {
+  top: 0;
   padding-top: env(safe-area-inset-top, 0px);
 }
 .toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: 60px;
+  min-height: 60px;
   gap: 8px;
 }
 .brand {
@@ -39,13 +52,14 @@
   min-height: 48px;
 }
 .footer {
+  bottom: 0;
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 .desktop {
   display: none;
 }
 .nav {
-  height: 68px;
+  min-height: 68px;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
@@ -105,14 +119,46 @@
   }
   .nav {
     display: flex;
+    align-items: center;
+    min-height: 0;
     height: auto;
     padding: 0;
   }
   .navLink {
     gap: 8px;
-    min-width: 8.5rem;
+    min-width: 7.5rem;
+    min-height: 44px;
+    border-radius: var(--mantine-radius-md);
     padding-inline: 14px;
     flex-direction: row;
     font-size: 0.9375rem;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 32em) {
+  .shell .main {
+    padding-block: var(--mantine-spacing-sm);
+  }
+  .toolbar,
+  .brand {
+    min-height: 44px;
+    height: auto;
+  }
+  .brand img {
+    width: 28px;
+    height: 28px;
+  }
+  .nav {
+    min-height: 44px;
+    padding-block: 0;
+  }
+  .navLink {
+    min-height: 44px;
+    flex-direction: row;
+    gap: 6px;
+  }
+  .navLink svg {
+    width: 18px;
+    height: 18px;
   }
 }

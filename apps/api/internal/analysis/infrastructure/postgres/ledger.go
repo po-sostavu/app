@@ -18,10 +18,14 @@ type Ledger struct {
 	Timeout time.Duration
 }
 
+const guestStatus = `NOT EXISTS (
+ SELECT 1 FROM analysis_profile WHERE guest_hash=$1 AND demo_provider IN ('vk','yandex')
+)`
+
 func (l Ledger) Create(ctx context.Context, id command.Owner) (domain.Balance, error) {
 	ctx, cancel := context.WithTimeout(ctx, l.Timeout)
 	defer cancel()
-	var b domain.Balance
+	b := domain.Balance{Guest: true}
 	err := l.DB.QueryRowContext(ctx, `INSERT INTO analysis_guest
   (guest_hash,free_month,free_remaining,demo_remaining)
   VALUES ($1,date_trunc('month',clock_timestamp() AT TIME ZONE 'Europe/Moscow')::date,$2,0)
@@ -35,9 +39,9 @@ func (l Ledger) Balance(ctx context.Context, id command.Owner) (domain.Balance, 
 	defer cancel()
 	var b domain.Balance
 	var now time.Time
-	err := l.DB.QueryRowContext(ctx, `SELECT free_month, free_remaining, demo_remaining, statement_timestamp()
+	err := l.DB.QueryRowContext(ctx, `SELECT free_month, free_remaining, demo_remaining, statement_timestamp(), `+guestStatus+`
   FROM analysis_guest WHERE guest_hash=$1 AND created_at>statement_timestamp()-$2::interval`,
-		id[:], command.GuestLifetime).Scan(&b.Month, &b.Free, &b.Paid, &now)
+		id[:], command.GuestLifetime).Scan(&b.Month, &b.Free, &b.Paid, &now, &b.Guest)
 	if errors.Is(err, sql.ErrNoRows) {
 		return b, command.ErrSession
 	}
@@ -139,7 +143,7 @@ func (l Ledger) updateOnce(ctx context.Context, id command.Owner, key string, wr
 	if err != nil {
 		return command.Commit{}, err
 	}
-	if err = tx.QueryRowContext(ctx, "SELECT clock_timestamp()").Scan(&now); err != nil {
+	if err = tx.QueryRowContext(ctx, "SELECT clock_timestamp(), "+guestStatus, id[:]).Scan(&now, &stored.Guest); err != nil {
 		return command.Commit{}, err
 	}
 	if !now.Before(created.Add(command.GuestLifetime)) {
@@ -236,6 +240,12 @@ func (l Ledger) Sweep(ctx context.Context) error {
 	_, err := l.DB.ExecContext(ctx, `DELETE FROM analysis_operation WHERE (guest_hash,request_key) IN (
  SELECT guest_hash,request_key FROM analysis_operation WHERE started_at<=statement_timestamp()-$1::interval
  ORDER BY started_at LIMIT 500 FOR UPDATE SKIP LOCKED)`, command.ReceiptLifetime)
+	if err != nil {
+		return err
+	}
+	_, err = l.DB.ExecContext(ctx, `DELETE FROM analysis_profile_command WHERE (guest_hash,request_key) IN (
+ SELECT guest_hash,request_key FROM analysis_profile_command WHERE created_at<=statement_timestamp()-$1::interval
+ ORDER BY created_at LIMIT 500)`, command.ReceiptLifetime)
 	if err != nil {
 		return err
 	}

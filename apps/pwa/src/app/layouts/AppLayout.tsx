@@ -130,15 +130,15 @@ export function AppLayout() {
   return (
     <AppShell
       offsetScrollbars={false}
-      header={{
-        height: {
-          base: 'calc(60px + env(safe-area-inset-top, 0px))',
-          md: 'calc(76px + env(safe-area-inset-top, 0px))',
-        },
-      }}
-      footer={{ height: { base: 'calc(68px + env(safe-area-inset-bottom, 0px))', md: 0 } }}
+      header={{ height: 'auto', offset: false }}
+      footer={{ height: 'auto', offset: false }}
       padding={{ base: 16, xs: 24, sm: 32, md: 40 }}
-      classNames={{ main: styles.main, header: styles.header, footer: styles.footer }}
+      classNames={{
+        root: styles.shell,
+        main: styles.main,
+        header: styles.header,
+        footer: styles.footer,
+      }}
     >
       <a href="#main-content" className={styles.skipLink}>
         Перейти к содержимому

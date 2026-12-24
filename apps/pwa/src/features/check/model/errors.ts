@@ -17,6 +17,8 @@ export function explanation(code: Problem) {
       return 'Сейчас слишком много запросов или исчерпан лимит сервиса. Попробуйте позже. Проверку не списали.';
     case 'analysis_invalid':
       return 'Не удалось подтвердить выводы по этикетке. Проверку не списали.';
+    case 'login_required':
+      return 'Войдите в профиль, чтобы проверить состав.';
     case 'limit_exhausted':
       return 'Бесплатные и оплаченные проверки закончились.';
     case 'invalid_profile':
@@ -63,6 +65,7 @@ export function newAttempt(code: Problem) {
     'common_unavailable',
     'result_not_found',
     'session_required',
+    'login_required',
     'key_conflict',
   ].includes(code);
 }

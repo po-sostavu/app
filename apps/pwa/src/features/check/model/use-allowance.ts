@@ -4,6 +4,8 @@ import { useNetwork } from '@mantine/hooks';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { QueryClient } from '@tanstack/react-query';
 
+import { profileKey } from '@/entities/profile';
+
 import { record } from '@/shared/analytics';
 
 import { Failure, codeOf } from '../api/client';
@@ -66,11 +68,15 @@ export function useAllowance(onSessionLost: () => void) {
     queryKey: balanceKey,
     enabled: online,
     queryFn: async ({ signal }) => {
-      return ensureGuest(signal, () => {
+      let renewed = false;
+      const balance = await ensureGuest(signal, () => {
+        renewed = true;
         active.current?.abort();
         remember(null);
         onSessionLost();
       });
+      if (renewed) await client.resetQueries({ queryKey: profileKey });
+      return balance;
     },
     networkMode: 'always',
     retry: false,
@@ -123,6 +129,7 @@ export function useAllowance(onSessionLost: () => void) {
           'balance_remaining',
           'balance_full',
           'session_required',
+          'login_required',
           'unsupported',
           'invalid_key',
         ].includes(code)
@@ -143,9 +150,9 @@ export function useAllowance(onSessionLost: () => void) {
     return () => clearTimeout(timeout);
   }, [isSuccess, reset]);
   const balance = query.isError ? undefined : query.data;
-  const exhausted = balance && empty(balance);
+  const exhausted = balance && !balance.guest && empty(balance);
   function claim(offer: Offer) {
-    if (!balance || pack.isPending || active.current) return;
+    if (!balance || balance.guest || pack.isPending || active.current) return;
     if (pending && !sameOffer(pending.offer, offer)) return;
     if (pending && expired(pending)) {
       remember(null);

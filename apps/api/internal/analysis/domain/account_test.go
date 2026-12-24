@@ -94,3 +94,17 @@ func TestEmptyAccountCanRecalculate(t *testing.T) {
 		t.Fatal("reassessment charged")
 	}
 }
+
+func TestGuestCannotUseStoredAllowance(t *testing.T) {
+	a := RestoreAccount(time.Now(), Balance{Guest: true, Free: 10, Paid: 20}, nil, false)
+	for _, kind := range []Kind{Check, Recalculate} {
+		if _, err := a.Reserve(kind, [32]byte{}); !errors.Is(err, LoginRequired) {
+			t.Fatalf("%s without login: %v", kind, err)
+		}
+	}
+	for _, mode := range []PurchaseMode{TopUp, LegacyActivation} {
+		if _, err := a.Buy(Packs()[0], [32]byte{}, mode); !errors.Is(err, LoginRequired) {
+			t.Fatalf("purchase without login: %v", err)
+		}
+	}
+}

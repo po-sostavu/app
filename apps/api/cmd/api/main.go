@@ -73,13 +73,14 @@ func run() int {
 	store := ledgerdb.Ledger{DB: db, Timeout: cfg.Database.QueryTimeout}
 	ledger := command.Ledger{Store: store}
 	analysishttp.RegisterGuest(app, ledger)
+	analysishttp.RegisterProfiles(app, command.Profiles{Store: store, Identity: command.DemoIdentity{}})
 	commonStore := ledgerdb.Common{DB: db, Timeout: cfg.Database.QueryTimeout}
 	client := openai.New(cfg.AI)
 	shared := command.Shared{Store: commonStore, Model: client}
 	catalog := query.Catalog{Source: catalogdb.Catalog{DB: db}}
 	personal := command.Personal{Shared: shared, Catalog: catalog, Model: client}
 	jobs := command.NewJobs(ledger, client, personal, ledgerdb.Capacity{DB: db, Timeout: cfg.Database.QueryTimeout})
-	analysishttp.RegisterChecks(app, jobs)
+	analysishttp.RegisterChecks(app, jobs, ledger)
 	defer func() {
 		if err := jobs.Shutdown(6 * time.Second); err != nil {
 			logger.Warn("Analysis shutdown deadline exceeded", "code", "analysis_shutdown_timeout")

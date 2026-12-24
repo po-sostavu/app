@@ -53,13 +53,14 @@ export function HomePage() {
     reassess,
     canReassess,
     allowance,
+    needsLogin,
   } = useCheck();
   if (result) return <Answer result={result} original={original} reset={forget} />;
-  const limitError = code === 'limit_exhausted';
-  const empty = allowance.exhausted || (limitError && !allowance.balance);
+  const limitError = code === 'limit_exhausted' || code === 'login_required';
+  const empty = !needsLogin && (allowance.exhausted || (limitError && !allowance.balance));
   const ready = (!ticket && !code) || limitError;
   const showPicker = !ticket || !!photo;
-  const canSend = !!(photo && profile && !empty && ready);
+  const canSend = !needsLogin && !!(photo && profile && !empty && ready);
 
   if (busy) return <Feedback online={online} />;
 
@@ -123,18 +124,21 @@ export function HomePage() {
               К новой проверке
             </Button>
           )}
-          {showPicker && !profile && !isPending && !empty && (
+          {showPicker && (needsLogin || !profile) && !isPending && !empty && (
             <>
               {(photo || isError) && (
                 <Text ta="center" size="sm" c="dimmed">
                   {isError
                     ? 'Не удалось прочитать профиль. Откройте его и повторите попытку.'
-                    : 'Укажите в профиле, какой шампунь вы ищете. Снимок останется здесь.'}
+                    : needsLogin
+                      ? 'Войдите, чтобы проверить состав. Снимок останется в этой вкладке.'
+                      : 'Укажите в профиле, какой шампунь вы ищете. Снимок останется здесь.'}
                 </Text>
               )}
               <Button
                 component={Link}
                 to="/profile"
+                state={{ from: 'analysis' }}
                 leftSection={<IconUserCircle size={20} aria-hidden="true" />}
                 variant={photo ? 'filled' : 'subtle'}
                 aria-disabled={preparing}
@@ -142,7 +146,11 @@ export function HomePage() {
                   if (preparing) event.preventDefault();
                 }}
               >
-                {isError ? 'Открыть профиль' : 'Заполнить профиль'}
+                {isError
+                  ? 'Открыть профиль'
+                  : needsLogin
+                    ? 'Войти для проверки'
+                    : 'Заполнить профиль'}
               </Button>
             </>
           )}
