@@ -6,6 +6,7 @@ import { IconRefresh, IconScan, IconShoppingBag, IconUserCircle } from '@tabler/
 import { Link } from 'react-router';
 
 import { useCheck } from '@/features/check';
+import { LoginDialog } from '@/features/login';
 
 import { useProfile } from '@/entities/profile';
 
@@ -37,6 +38,7 @@ function Disclosure() {
 
 export function HomePage() {
   const [preparing, setPreparing] = useState(false);
+  const [loginOpen, setLoginOpen] = useState(false);
   const { data: profile, isPending, isError } = useProfile();
   const { online } = useNetwork();
   const {
@@ -124,38 +126,47 @@ export function HomePage() {
               К новой проверке
             </Button>
           )}
-          {showPicker && (needsLogin || !profile) && !isPending && !empty && (
-            <>
-              {(photo || isError) && (
-                <Text ta="center" size="sm" c="dimmed">
-                  {isError
-                    ? 'Не удалось прочитать профиль. Откройте его и повторите попытку.'
-                    : needsLogin
-                      ? 'Войдите, чтобы проверить состав. Снимок останется в этой вкладке.'
-                      : 'Укажите в профиле, какой шампунь вы ищете. Снимок останется здесь.'}
-                </Text>
-              )}
+          {showPicker &&
+            (needsLogin || !profile) &&
+            !isPending &&
+            !empty &&
+            (needsLogin && !isError ? (
               <Button
-                component={Link}
-                to="/profile"
-                state={{ from: 'analysis' }}
                 leftSection={<IconUserCircle size={20} aria-hidden="true" />}
                 variant={photo ? 'filled' : 'subtle'}
-                aria-disabled={preparing}
-                onClick={(event) => {
-                  if (preparing) event.preventDefault();
-                }}
+                disabled={preparing}
+                aria-haspopup="dialog"
+                onClick={() => setLoginOpen(true)}
               >
-                {isError
-                  ? 'Открыть профиль'
-                  : needsLogin
-                    ? 'Войти для проверки'
-                    : 'Заполнить профиль'}
+                Войти для проверки
               </Button>
-            </>
-          )}
+            ) : (
+              <>
+                {(photo || isError) && (
+                  <Text ta="center" size="sm" c="dimmed">
+                    {isError
+                      ? 'Не удалось открыть профиль. Попробуйте ещё раз.'
+                      : 'Расскажите, какой шампунь вы ищете.'}
+                  </Text>
+                )}
+                <Button
+                  component={Link}
+                  to="/profile"
+                  state={{ from: 'analysis' }}
+                  leftSection={<IconUserCircle size={20} aria-hidden="true" />}
+                  variant={photo ? 'filled' : 'subtle'}
+                  aria-disabled={preparing}
+                  onClick={(event) => {
+                    if (preparing) event.preventDefault();
+                  }}
+                >
+                  {isError ? 'Открыть профиль' : 'Заполнить профиль'}
+                </Button>
+              </>
+            ))}
         </Stack>
       </Paper>
+      <LoginDialog opened={loginOpen} onClose={() => setLoginOpen(false)} />
     </Stack>
   );
 }

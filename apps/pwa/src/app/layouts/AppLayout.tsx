@@ -25,7 +25,7 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router';
 
 import { InstallAppButton } from '@/features/install-app';
 
-import { useProfile } from '@/entities/profile';
+import { useProfile, useProfileSync } from '@/entities/profile';
 
 import { record } from '@/shared/analytics';
 
@@ -115,6 +115,7 @@ function Navigation({ filled }: { filled: boolean }) {
 }
 
 export function AppLayout() {
+  useProfileSync();
   const { data: profile } = useProfile();
   const { pathname } = useLocation();
   const last = useRef(pathname);

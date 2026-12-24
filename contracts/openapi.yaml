@@ -120,6 +120,10 @@ paths:
       summary: Изменить свой профиль или передать копию настроек
       description: |
         login создаёт профиль для демовхода или меняет метку текущего профиля. Пароли не принимаются.
+        logout возвращает в гостевой режим, скрывает настройки до входа и отзывает ссылку.
+        Пока настройки скрыты, у гостя есть ревизия, но нет текста и категорий. До входа
+        остальные команды с этой ревизией возвращают 409 profile_changed.
+        При повторном входе в той же сессии без settings возвращается сохранённый профиль.
         save сохраняет настройки, delete удаляет профиль. Обе команды отменяют действующую ссылку.
         share возвращает одноразовый токен на 15 минут и заменяет предыдущую ссылку.
         import погашает токен и копирует только настройки в текущую сессию.
@@ -138,7 +142,7 @@ paths:
               additionalProperties: false
               required: [action]
               properties:
-                action: {type: string, enum: [login, save, delete, share, import]}
+                action: {type: string, enum: [login, logout, save, delete, share, import]}
                 revision: {type: string, description: UUID v4 либо пустая строка}
                 provider: {type: string, enum: [vk, yandex]}
                 settings:
@@ -157,7 +161,7 @@ paths:
                   required: [provider]
                 - properties: {action: {const: save}, token: false, provider: false}
                   required: [settings]
-                - properties: {action: {enum: [delete, share]}, token: false, provider: false, settings: false}
+                - properties: {action: {enum: [logout, delete, share]}, token: false, provider: false, settings: false}
                   required: [revision]
                 - properties: {action: {const: import}, settings: false, provider: false}
                   required: [token]

@@ -36,9 +36,7 @@ export function Feedback({ online }: { online: boolean }) {
           {recalculating ? 'Обновляем оценку…' : sending ? 'Отправляем фото…' : 'Проверяем состав…'}
         </Title>
         <Text c="dimmed" maw={330} size="sm">
-          {recalculating
-            ? 'Используем готовый разбор. Проверку не спишем.'
-            : 'Это займёт до двух минут. Можно перейти в другую вкладку и вернуться.'}
+          {recalculating ? 'Учитываем ваши новые пожелания.' : 'Это займёт до двух минут.'}
         </Text>
       </Stack>
     );
@@ -68,16 +66,6 @@ export function Feedback({ online }: { online: boolean }) {
       >
         <Stack gap="sm">
           <Text size="sm">{explanation(code)}</Text>
-          {ticket &&
-            !ticket.accepted &&
-            photo &&
-            !newAttempt(code) &&
-            !reshoot &&
-            code !== 'unknown_outcome' && (
-              <Text size="sm">
-                Сначала проверим статус. Отправим фото ещё раз, только если оно не дошло.
-              </Text>
-            )}
           {ticket && !photo && reshoot && (
             <Button size="sm" onClick={forget}>
               К новой проверке

@@ -13,12 +13,33 @@ import styles from './crop-dialog.module.css';
 import viewer from './photo-viewer.module.css';
 
 type Props = {
+  opened: boolean;
   photo: LabelPhoto;
   onClose: () => void;
   onApply: (next: LabelPhoto) => void;
 };
 
-export function CropDialog({ photo, onClose, onApply }: Props) {
+export function CropDialog(props: Props) {
+  return (
+    <Modal
+      opened={props.opened}
+      fullScreen
+      title="Обрезать фото"
+      onClose={props.onClose}
+      closeButtonProps={{ 'aria-label': 'Отменить обрезку' }}
+      classNames={{
+        content: viewer.viewer,
+        header: viewer.header,
+        body: viewer.body,
+        close: viewer.close,
+      }}
+    >
+      <CropEditor {...props} />
+    </Modal>
+  );
+}
+
+function CropEditor({ opened, photo, onClose, onApply }: Props) {
   const full = fullFrame(photo.original);
   const [box, setBox] = useState(photo.crop ?? full);
   const [error, setError] = useState('');
@@ -30,23 +51,18 @@ export function CropDialog({ photo, onClose, onApply }: Props) {
     () => () => {
       turn.current++;
     },
-    [],
+    [opened],
   );
 
-  function close() {
-    turn.current++;
-    onClose();
-  }
-
   async function apply() {
-    if (!image || !valid || pending) return;
+    if (!opened || !image || !valid || pending) return;
     const id = ++turn.current;
     setPending(true);
     try {
       const result = await cropPhoto(photo, box, image);
       if (turn.current !== id) return;
       if (result !== photo) onApply(result);
-      close();
+      onClose();
     } catch (reason) {
       if (turn.current !== id) return;
       setError(
@@ -59,19 +75,7 @@ export function CropDialog({ photo, onClose, onApply }: Props) {
   }
 
   return (
-    <Modal
-      opened
-      fullScreen
-      title="Обрезать фото"
-      onClose={close}
-      closeButtonProps={{ 'aria-label': 'Отменить обрезку' }}
-      classNames={{
-        content: viewer.viewer,
-        header: viewer.header,
-        body: viewer.body,
-        close: viewer.close,
-      }}
-    >
+    <>
       <CropArea
         source={photo.original}
         box={box}
@@ -107,6 +111,6 @@ export function CropDialog({ photo, onClose, onApply }: Props) {
           </Button>
         </div>
       </div>
-    </Modal>
+    </>
   );
 }

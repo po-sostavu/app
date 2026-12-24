@@ -161,5 +161,19 @@ func TestSessionBoundary(t *testing.T) {
 	if current := call("GET", "limits", "", "", 200); current.Guest || current.Free != 0 || current.Paid != 5 {
 		t.Fatal("login reset stored balance")
 	}
-
+	saved, err = store.ReadProfile(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	call("POST", "profile", origin, "b4d1f616-93bd-4485-b578-e3d9945eefb5", 200, `{"action":"logout","revision":"`+saved.Revision+`"}`)
+	if hidden := call("GET", "limits", "", "", 200); !hidden.Guest || hidden.Paid != 0 || len(hidden.Offers) != 0 {
+		t.Fatal("balance visible after logout")
+	}
+	call("POST", "packs", origin, third, 403, choose)
+	call("POST", "checks", origin, key, 403)
+	call("GET", "checks/"+key, "", "", 403)
+	call("POST", "profile", origin, "b4d1f616-93bd-4485-b578-e3d9945eefb6", 200, `{"action":"login","provider":"vk"}`)
+	if current := call("GET", "limits", "", "", 200); current.Guest || current.Free != 0 || current.Paid != 5 {
+		t.Fatal("logout reset stored balance")
+	}
 }

@@ -12,6 +12,7 @@ import { readProfile, writeProfile } from './storage';
 
 export const profileKey = ['profile'] as const;
 const channelName = 'posostavu-profile';
+let channel: BroadcastChannel | undefined;
 
 function profileChannel() {
   try {
@@ -19,6 +20,22 @@ function profileChannel() {
   } catch {
     return undefined;
   }
+}
+
+export function useProfileSync() {
+  const client = useQueryClient();
+  useEffect(() => {
+    channel = profileChannel();
+    if (!channel) return;
+    channel.onmessage = ({ data }) => {
+      if (data === 'signed-out') void client.resetQueries({ queryKey: profileKey });
+      else void client.invalidateQueries({ queryKey: profileKey });
+    };
+    return () => {
+      channel?.close();
+      channel = undefined;
+    };
+  }, [client]);
 }
 
 export function useProfile() {
@@ -35,12 +52,6 @@ export function useProfile() {
     refetchOnReconnect: 'always',
   });
   const state = query.error instanceof SessionMissing ? undefined : query.data;
-  useEffect(() => {
-    const channel = profileChannel();
-    if (!channel) return;
-    channel.onmessage = () => void client.invalidateQueries({ queryKey: profileKey });
-    return () => channel.close();
-  }, [client]);
 
   async function update(action: Action) {
     if (!state) throw new SessionMissing();
@@ -51,9 +62,9 @@ export function useProfile() {
     if (action.action !== 'share') {
       await client.cancelQueries({ queryKey: profileKey });
       client.setQueryData(profileKey, result.state);
-      const channel = profileChannel();
-      channel?.postMessage('changed');
-      channel?.close();
+      channel?.postMessage(
+        action.action === 'logout' || action.action === 'delete' ? 'signed-out' : 'changed',
+      );
     }
     return result;
   }
