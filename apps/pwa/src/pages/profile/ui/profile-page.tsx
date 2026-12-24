@@ -27,7 +27,6 @@ import {
 import { Link, useLocation, useNavigate } from 'react-router';
 
 import { useCheck } from '@/features/check';
-import { ProviderIcon } from '@/features/login';
 
 import {
   ProfileConflict,
@@ -208,45 +207,21 @@ function ProfileEditor({ accountState }: { accountState: ReturnType<typeof usePr
   return (
     <Stack className={styles.profile} gap="sm">
       <Group justify="space-between" gap="xs">
-        <Group gap="sm" wrap="nowrap">
-          <span
-            title={provider === 'vk' ? 'VK' : 'Яндекс'}
-            role="img"
-            aria-label={provider === 'vk' ? 'VK' : 'Яндекс'}
-            className={styles.provider}
-          >
-            <ProviderIcon provider={provider} />
-          </span>
-          <Title order={1} className={styles.title}>
-            Профиль
-          </Title>
-        </Group>
-        <Group gap="xs" wrap="nowrap">
-          {profile && !legacy && (
-            <ActionIcon
-              size={44}
-              aria-label="Поделиться профилем"
-              title="Поделиться профилем"
-              variant="subtle"
-              disabled={busy || stale || changed || !online}
-              onClick={() => void account('share')}
-            >
-              <IconShare size={20} aria-hidden="true" />
-            </ActionIcon>
-          )}
-          <Button
+        <Title order={1} className={styles.title}>
+          Профиль
+        </Title>
+        {profile && !legacy && (
+          <ActionIcon
+            size={44}
+            aria-label="Поделиться профилем"
+            title="Поделиться профилем"
             variant="subtle"
-            size="compact-sm"
-            mih={44}
-            px="sm"
-            leftSection={<IconLogout size={18} aria-hidden="true" />}
-            loading={pending === 'logout'}
-            disabled={busy || checking || allowance.claiming || !online}
-            onClick={() => void account('logout')}
+            disabled={busy || stale || changed || !online}
+            onClick={() => void account('share')}
           >
-            Выйти
-          </Button>
-        </Group>
+            <IconShare size={20} aria-hidden="true" />
+          </ActionIcon>
+        )}
       </Group>
       {failure && (
         <Alert color="red" role="alert">
@@ -315,16 +290,20 @@ function ProfileEditor({ accountState }: { accountState: ReturnType<typeof usePr
               </Text>
             )}
           </div>
-          <fieldset className={styles.fieldset} disabled={busy}>
-            <legend className={styles.label}>Цена за 100 мл</legend>
+          <fieldset className={styles.fieldset} disabled={busy} aria-labelledby="price-label">
             <Group justify="space-between" gap="xs" mb="xs" wrap="nowrap">
-              <Text size="sm" fw={600} aria-live="polite">
-                {values.budget.length === budgetOptions.length
-                  ? 'Выбраны все категории'
-                  : values.budget.length
-                    ? `Выбрано ${values.budget.length} из ${budgetOptions.length}`
-                    : 'Без выбора отметим все'}
-              </Text>
+              <div>
+                <div id="price-label" className={styles.label}>
+                  Цена за 100 мл
+                </div>
+                <Text size="sm" fw={600} aria-live="polite">
+                  {values.budget.length === budgetOptions.length
+                    ? 'Выбраны все категории'
+                    : values.budget.length
+                      ? `Выбрано ${values.budget.length} из ${budgetOptions.length}`
+                      : 'Без выбора отметим все'}
+                </Text>
+              </div>
               <Button
                 type="button"
                 size="compact-sm"
@@ -404,6 +383,7 @@ function ProfileEditor({ accountState }: { accountState: ReturnType<typeof usePr
               <Button
                 component={Link}
                 to="/"
+                className={styles.analysis}
                 leftSection={<IconScan size={20} aria-hidden="true" />}
               >
                 К анализу состава
@@ -426,20 +406,37 @@ function ProfileEditor({ accountState }: { accountState: ReturnType<typeof usePr
           </Stack>
         </Stack>
       </Paper>
-      {(profile || revision) && (
+      <Group justify="space-between" gap="xs">
         <Button
           variant="subtle"
-          color="red"
-          leftSection={<IconTrash size={19} aria-hidden="true" />}
-          disabled={busy || stale || checking || allowance.claiming || (!legacy && !online)}
-          onClick={() => {
-            setDraft(values);
-            setConfirming(true);
-          }}
+          size="compact-sm"
+          mih={44}
+          px="sm"
+          leftSection={<IconLogout size={18} aria-hidden="true" />}
+          loading={pending === 'logout'}
+          disabled={busy || checking || allowance.claiming || !online}
+          onClick={() => void account('logout')}
         >
-          Удалить профиль
+          Выйти
         </Button>
-      )}
+        {(profile || revision) && (
+          <Button
+            variant="subtle"
+            color="red"
+            mih={44}
+            px="sm"
+            size="compact-sm"
+            leftSection={<IconTrash size={19} aria-hidden="true" />}
+            disabled={busy || stale || checking || allowance.claiming || (!legacy && !online)}
+            onClick={() => {
+              setDraft(values);
+              setConfirming(true);
+            }}
+          >
+            Удалить профиль
+          </Button>
+        )}
+      </Group>
       <Modal
         opened={confirming}
         onClose={() => !busy && setConfirming(false)}

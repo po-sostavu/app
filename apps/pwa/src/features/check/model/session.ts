@@ -15,7 +15,9 @@ export function keepTicket(ticket: Ticket | null) {
     const value = saveTicket(ticket);
     if (value) sessionStorage.setItem(name, value);
     else sessionStorage.removeItem(name);
+    return true;
   } catch {
     // Uploading still works with in-memory state when storage is disabled.
+    return false;
   }
 }

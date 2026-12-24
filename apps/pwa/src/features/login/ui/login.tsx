@@ -3,12 +3,11 @@ import { useState } from 'react';
 import { Alert, Button, Modal, Paper, Stack, Title } from '@mantine/core';
 import { useNetwork } from '@mantine/hooks';
 import { IconBrandVk } from '@tabler/icons-react';
-import { Link } from 'react-router';
 
 import { ProfileConflict, useProfile } from '@/entities/profile';
 import type { DemoProvider } from '@/entities/profile';
 
-export function ProviderIcon({ provider }: { provider: DemoProvider }) {
+function ProviderIcon({ provider }: { provider: DemoProvider }) {
   if (provider === 'vk') return <IconBrandVk size={24} aria-hidden="true" />;
   return (
     <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
@@ -102,9 +101,6 @@ export function LoginScreen() {
           Войти в профиль
         </Title>
         <LoginOptions {...login} />
-        <Button component={Link} to="/" variant="subtle">
-          К анализу состава
-        </Button>
       </Stack>
     </Paper>
   );
