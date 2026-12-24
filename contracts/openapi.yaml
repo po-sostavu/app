@@ -6,6 +6,9 @@ info:
     Гостевой режим ПоСоставу. Продуктовые методы доступны в Go по /v1 и через шлюз по /api/v1.
     Изменяющие запросы выполняются из того же источника с X-PoSostavu. Защищённая cookie выдаётся сервером.
     Служебные /livez и /readyz не версионируются. Правила совместимости — docs/architecture.md, раздел 7.
+    Без входа доступны профиль и открытие сессии. Для /v1/checks, /v1/checks/{key},
+    /v1/recalculations, /v1/packs и /v1/demo-packs нужен вход по текущей сессии.
+    Если вход не выполнен, сервер возвращает HTTP 403 login_required.
     Неизвестные маршруты возвращают HTTP 404 с ErrorResponse и кодом not_found.
     Ошибки шлюза и сетевые ошибки находятся за пределами этого контракта приложения.
 servers:
@@ -70,7 +73,7 @@ paths:
       summary: Открыть или восстановить гостевую сессию
       description: |
         Без тела запроса. При действующей cookie возвращает остатки без изменений.
-        Если cookie недействительна или удалена, создаёт новую сессию с десятью проверками.
+        Если cookie недействительна или удалена, создаёт гостевую сессию без доступа к проверкам и ценам.
         Для новой сессии устанавливает защищённую cookie на 180 дней. Профиль не передаётся.
       parameters:
         - $ref: '#/components/parameters/AppRequest'
@@ -541,7 +544,7 @@ components:
     Error:
       description: |
         Код ошибки, безопасное сообщение и идентификатор запроса.
-        400 bad_request, invalid_profile или invalid_key, 401 session_required, 403 origin_denied,
+        400 bad_request, invalid_profile или invalid_key, 401 session_required, 403 origin_denied или login_required,
         404 not_found или result_not_found, 405 method_not_allowed, 408 или 504 request_timeout,
         409 profile_changed, key_conflict, operation_busy, in_progress, unknown_outcome, common_unavailable, limit_exhausted, balance_full или balance_remaining,
         410 share_unavailable, 413 payload_too_large, 422 invalid_photo или unreadable_label, 429 capacity_full, 431 headers_too_large,
@@ -703,8 +706,11 @@ components:
     Balance:
       type: object
       additionalProperties: false
-      required: [free, paid, demo, reset_at, offers]
+      required: [free, paid, demo, reset_at, offers, guest]
       properties:
+        guest:
+          type: boolean
+          description: До входа true. Сервер возвращает нули в free, paid и demo и пустой список offers. Реальные остатки не меняются.
         free:
           type: integer
           minimum: 0
@@ -754,6 +760,7 @@ components:
                 - invalid_key
                 - session_required
                 - origin_denied
+                - login_required
                 - balance_remaining
                 - balance_full
                 - invalid_pack

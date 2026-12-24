@@ -13,6 +13,7 @@ import { PackPicker } from './pack-picker';
 export function LimitsPage() {
   const { online } = useNetwork();
   const {
+    needsLogin,
     allowance: { balance, exhausted, refresh, refreshing },
     photo,
     result,
@@ -23,7 +24,7 @@ export function LimitsPage() {
         <Title order={1} className={styles.title}>
           Лимиты проверок
         </Title>
-        {online && balance && (
+        {!needsLogin && online && balance && (
           <ActionIcon
             size={44}
             variant="subtle"
@@ -36,9 +37,20 @@ export function LimitsPage() {
           </ActionIcon>
         )}
       </Group>
-      <BalancePanel />
-      <PackPicker />
-      {balance && !exhausted && (photo || result) && (
+      {needsLogin ? (
+        <Stack gap="sm">
+          <Text>Войдите в профиль, чтобы проверять составы, видеть остаток и выбирать пакеты.</Text>
+          <Button component={Link} to="/profile" state={{ from: 'limits' }} disabled={!online}>
+            Войти в профиль
+          </Button>
+        </Stack>
+      ) : (
+        <>
+          <BalancePanel />
+          <PackPicker />
+        </>
+      )}
+      {!needsLogin && balance && !exhausted && (photo || result) && (
         <Button component={Link} to="/" leftSection={<IconScan size={20} aria-hidden="true" />}>
           {result ? 'Вернуться к результату' : 'К анализу состава'}
         </Button>

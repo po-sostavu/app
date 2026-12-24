@@ -11,6 +11,7 @@ const problems = [
   'bad_request',
   'invalid_key',
   'session_required',
+  'login_required',
   'origin_denied',
   'key_conflict',
   'balance_remaining',

@@ -9,6 +9,7 @@ export interface Offer {
 }
 
 export interface Balance {
+  guest?: boolean;
   free: number;
   paid: number;
   offers: Offer[];
@@ -156,6 +157,9 @@ export function readBalance(value: unknown): Balance | null {
     return null;
   const paid = value.paid === undefined ? value.demo : value.paid;
   if (!count(paid, 0, 32767) || (value.demo !== undefined && value.demo !== paid)) return null;
+  if (value.guest === true)
+    return { guest: true, free: 0, paid: 0, offers: [], reset_at: value.reset_at };
+  if (value.guest !== undefined && value.guest !== false) return null;
   // An unavailable or malformed price list must not block existing checks.
   const { offers } = value;
   const valid =
