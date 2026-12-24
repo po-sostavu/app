@@ -80,6 +80,7 @@ export function useProfile() {
     ...query,
     data: state?.profile,
     provider: state?.provider,
+    signedIn: state?.provider === 'vk' || state?.provider === 'yandex',
     legacy: state?.legacy,
     revision: state?.revision,
     changeProfile,

@@ -32,8 +32,7 @@ function report(error: unknown) {
 
 export function useOperation() {
   const client = useQueryClient();
-  const { data: profile, provider } = useProfile();
-  const signedIn = provider === 'vk' || provider === 'yandex';
+  const { data: profile, provider, signedIn } = useProfile();
   const lastIdentity = useRef(provider);
   const [photo, setPhoto] = useState<LabelPhoto | null>(null);
   const [original, setOriginal] = useState<LabelFrame | null>(null);

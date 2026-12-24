@@ -1,4 +1,4 @@
 {
   "rollback_compatible": true,
-  "scope": "0.5.1 adds logout to API v1. Both API versions work with migrations 000007 and 000008. Keep both migrations on rollback to 0.5.0 to hide signed-out settings. Older clients can edit profiles and purchase packs. New clients report logout as unavailable on API 0.5.0. See docs/releases/0.5.1.md."
+  "scope": "0.5.2 changes PWA navigation, login and layout. API v1, PostgreSQL schema and deployment configuration are unchanged from 0.5.1. Both PWA versions work with the same API. Roll back to 0.5.1 without schema changes. See docs/releases/0.5.2.md."
 }

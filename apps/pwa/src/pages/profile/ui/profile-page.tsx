@@ -27,7 +27,7 @@ import {
 import { Link, useLocation, useNavigate } from 'react-router';
 
 import { useCheck } from '@/features/check';
-import { LoginOptions, ProviderIcon } from '@/features/login';
+import { ProviderIcon } from '@/features/login';
 
 import {
   ProfileConflict,
@@ -40,7 +40,7 @@ import {
   selectCategory,
   useProfile,
 } from '@/entities/profile';
-import type { Budget, DemoProvider, Profile } from '@/entities/profile';
+import type { Budget, Profile } from '@/entities/profile';
 
 import styles from './profile-page.module.css';
 import { ImportDialog, ShareDialog } from './transfer';
@@ -70,9 +70,8 @@ function ProfileEditor({ accountState }: { accountState: ReturnType<typeof usePr
     update,
     revision,
   } = accountState;
-  const { canReassess, reassess, forget, photo, busy: checking, allowance } = useCheck();
+  const { canReassess, reassess, photo, busy: checking, allowance } = useCheck();
   const from = useLocation().state?.from;
-  const login = useRef<HTMLButtonElement>(null);
   const { online } = useNetwork();
   const navigate = useNavigate();
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -99,8 +98,7 @@ function ProfileEditor({ accountState }: { accountState: ReturnType<typeof usePr
     );
   }
 
-  const signedIn = provider === 'vk' || provider === 'yandex';
-  const signedOut = !signedIn && !!revision && !profile;
+  if (!provider || provider === 'guest') return null;
   const values = draft ?? currentValues(profile);
   const length = [...values.preferences].length;
   const stale = values.revision !== (profile?.revision ?? null);
@@ -124,7 +122,7 @@ function ProfileEditor({ accountState }: { accountState: ReturnType<typeof usePr
     setNotice(text);
     if (cleanupFailed) setFailure('Не удалось удалить старую копию профиля с устройства.');
   }
-  async function account(action: DemoProvider | 'share' | 'import' | 'logout', token = '') {
+  async function account(action: 'share' | 'import' | 'logout', token = '') {
     if (busy || (stale && action !== 'logout')) throw new Error('Сначала обновите профиль.');
     setPending(action);
     setFailure('');
@@ -140,23 +138,9 @@ function ProfileEditor({ accountState }: { accountState: ReturnType<typeof usePr
           expires: result.expires,
         });
         setSharing(true);
-      } else if (action === 'import') {
+      } else {
         const result = await update({ action, token });
         showSuccess('Настройки перенесены', result.cleanupFailed);
-      } else {
-        const include = !!profile || !!values.preferences.trim() || values.budget.length > 0;
-        if (include && error) {
-          setChecked(true);
-          preferences.current?.focus();
-          return;
-        }
-        const result = await update({
-          action: 'login',
-          provider: action,
-          value: include ? values : undefined,
-        });
-        if (!result.cleanupFailed && result.state.profile && from === 'analysis' && photo)
-          void navigate('/', { replace: true });
       }
     } catch (e) {
       if (e instanceof ProfileConflict) {
@@ -191,14 +175,13 @@ function ProfileEditor({ accountState }: { accountState: ReturnType<typeof usePr
     try {
       const result = await changeProfile(values.revision, remove ? null : values);
       const stored = result.state.profile;
-      if (remove && !signedIn) forget();
       if (stored && online && updateResult) {
         reassess(stored.revision);
         void navigate('/');
         return;
       }
       showSuccess(remove ? 'Профиль удалён' : 'Профиль сохранён', result.cleanupFailed);
-      if (stored && provider !== 'guest' && from === 'analysis' && photo && !result.cleanupFailed)
+      if (stored && from === 'analysis' && photo && !result.cleanupFailed)
         void navigate('/', { replace: true });
     } catch (reason) {
       if (reason instanceof ProfileConflict) {
@@ -222,79 +205,54 @@ function ProfileEditor({ accountState }: { accountState: ReturnType<typeof usePr
     void save(false);
   }
 
-  const header = (
-    <>
-      <Title order={1} className={styles.title}>
-        Мой профиль
-      </Title>
-      <Paper p="md" radius="lg">
-        <Stack gap="sm">
-          {signedIn ? (
-            <Group justify="space-between" gap="xs" wrap="nowrap">
-              <Group gap="sm" wrap="nowrap">
-                <ProviderIcon provider={provider} />
-                <Text fw={700}>{provider === 'vk' ? 'VK' : 'Яндекс'}</Text>
-              </Group>
-              <Button
-                variant="subtle"
-                leftSection={<IconLogout size={19} aria-hidden="true" />}
-                loading={pending === 'logout'}
-                disabled={busy || checking || allowance.claiming || !online}
-                onClick={() => void account('logout')}
-              >
-                Выйти
-              </Button>
-            </Group>
-          ) : (
-            <>
-              <Text fw={700}>Войти в профиль</Text>
-              <LoginOptions
-                firstButton={login}
-                disabled={busy || stale || !online}
-                onLogin={(method) => void account(method)}
-              />
-            </>
-          )}
-          {legacy && (
-            <Alert color="eco">
-              Войдите или сохраните профиль, чтобы перенести ваши настройки.
-            </Alert>
-          )}
+  return (
+    <Stack className={styles.profile} gap="sm">
+      <Group justify="space-between" gap="xs">
+        <Group gap="sm" wrap="nowrap">
+          <span
+            title={provider === 'vk' ? 'VK' : 'Яндекс'}
+            role="img"
+            aria-label={provider === 'vk' ? 'VK' : 'Яндекс'}
+            className={styles.provider}
+          >
+            <ProviderIcon provider={provider} />
+          </span>
+          <Title order={1} className={styles.title}>
+            Профиль
+          </Title>
+        </Group>
+        <Group gap="xs" wrap="nowrap">
           {profile && !legacy && (
-            <Button
-              leftSection={<IconShare size={18} />}
-              variant="default"
+            <ActionIcon
+              size={44}
+              aria-label="Поделиться профилем"
+              title="Поделиться профилем"
+              variant="subtle"
               disabled={busy || stale || changed || !online}
               onClick={() => void account('share')}
             >
-              Поделиться профилем
-            </Button>
+              <IconShare size={20} aria-hidden="true" />
+            </ActionIcon>
           )}
-          {profile && !legacy && changed && (
-            <Text size="sm" c="dimmed">
-              Чтобы поделиться изменениями, сохраните профиль.
-            </Text>
-          )}
-        </Stack>
-      </Paper>
+          <Button
+            variant="subtle"
+            size="compact-sm"
+            mih={44}
+            px="sm"
+            leftSection={<IconLogout size={18} aria-hidden="true" />}
+            loading={pending === 'logout'}
+            disabled={busy || checking || allowance.claiming || !online}
+            onClick={() => void account('logout')}
+          >
+            Выйти
+          </Button>
+        </Group>
+      </Group>
       {failure && (
         <Alert color="red" role="alert">
           {failure}
         </Alert>
       )}
-    </>
-  );
-
-  if (signedOut)
-    return (
-      <Stack className={styles.profile} gap="md">
-        {header}
-      </Stack>
-    );
-
-  return (
-    <Stack className={styles.profile} gap="md">
-      {header}
       <ImportDialog
         replace={!!profile || !!draft}
         busy={busy}
@@ -307,7 +265,7 @@ function ProfileEditor({ accountState }: { accountState: ReturnType<typeof usePr
         clear={() => setShare(null)}
       />
       <Paper component="form" onSubmit={submit} className={styles.card}>
-        <Stack gap="md">
+        <Stack gap="sm" className={styles.fields}>
           <div className={styles.preferences}>
             <Textarea
               ref={preferences}
@@ -318,7 +276,7 @@ function ProfileEditor({ accountState }: { accountState: ReturnType<typeof usePr
               value={values.preferences}
               onChange={(event) => edit({ preferences: event.currentTarget.value })}
               disabled={busy}
-              rows={expanded ? 9 : 4}
+              rows={expanded ? 9 : 3}
               resize="vertical"
               maxLength={maxPreferences * 2}
               size="md"
@@ -357,18 +315,15 @@ function ProfileEditor({ accountState }: { accountState: ReturnType<typeof usePr
               </Text>
             )}
           </div>
-          <fieldset className={styles.fieldset} disabled={busy} aria-describedby="price-help">
-            <legend className={styles.label}>Ценовые категории</legend>
-            <Text id="price-help" size="sm" c="dimmed" className={styles.description}>
-              Сравниваем цены за 100 мл. Выберите одну или несколько категорий.
-            </Text>
+          <fieldset className={styles.fieldset} disabled={busy}>
+            <legend className={styles.label}>Цена за 100 мл</legend>
             <Group justify="space-between" gap="xs" mb="xs" wrap="nowrap">
               <Text size="sm" fw={600} aria-live="polite">
                 {values.budget.length === budgetOptions.length
                   ? 'Выбраны все категории'
                   : values.budget.length
                     ? `Выбрано ${values.budget.length} из ${budgetOptions.length}`
-                    : 'При сохранении выберем все категории'}
+                    : 'Без выбора отметим все'}
               </Text>
               <Button
                 type="button"
@@ -446,25 +401,13 @@ function ProfileEditor({ accountState }: { accountState: ReturnType<typeof usePr
               </Text>
             )}
             {profile && !legacy && !changed && !stale ? (
-              provider === 'guest' ? (
-                <Button
-                  type="button"
-                  onClick={() => {
-                    login.current?.focus();
-                    login.current?.scrollIntoView({ block: 'center' });
-                  }}
-                >
-                  Выбрать способ входа
-                </Button>
-              ) : (
-                <Button
-                  component={Link}
-                  to="/"
-                  leftSection={<IconScan size={20} aria-hidden="true" />}
-                >
-                  К анализу состава
-                </Button>
-              )
+              <Button
+                component={Link}
+                to="/"
+                leftSection={<IconScan size={20} aria-hidden="true" />}
+              >
+                К анализу состава
+              </Button>
             ) : (
               <Button
                 type="submit"

@@ -1,1 +1,1 @@
-export { LoginDialog, LoginOptions, ProviderIcon } from './ui/login';
+export { LoginDialog, LoginScreen, ProviderIcon } from './ui/login';
