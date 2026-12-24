@@ -25,8 +25,12 @@ const guestStatus = `NOT EXISTS (
 func (l Ledger) Create(ctx context.Context, id command.Owner) (domain.Balance, error) {
 	ctx, cancel := context.WithTimeout(ctx, l.Timeout)
 	defer cancel()
+	return createGuest(ctx, l.DB, id)
+}
+
+func createGuest(ctx context.Context, db reader, id command.Owner) (domain.Balance, error) {
 	b := domain.Balance{Guest: true}
-	err := l.DB.QueryRowContext(ctx, `INSERT INTO analysis_guest
+	err := db.QueryRowContext(ctx, `INSERT INTO analysis_guest
   (guest_hash,free_month,free_remaining,demo_remaining)
   VALUES ($1,date_trunc('month',clock_timestamp() AT TIME ZONE 'Europe/Moscow')::date,$2,0)
   RETURNING free_month, free_remaining, demo_remaining`, id[:], domain.MonthlyChecks).
@@ -40,7 +44,7 @@ func (l Ledger) Balance(ctx context.Context, id command.Owner) (domain.Balance, 
 	var b domain.Balance
 	var now time.Time
 	err := l.DB.QueryRowContext(ctx, `SELECT free_month, free_remaining, demo_remaining, statement_timestamp(), `+guestStatus+`
-  FROM analysis_guest WHERE guest_hash=$1 AND created_at>statement_timestamp()-$2::interval`,
+  FROM analysis_guest WHERE guest_hash=$1 AND NOT ended AND created_at>statement_timestamp()-$2::interval`,
 		id[:], command.GuestLifetime).Scan(&b.Month, &b.Free, &b.Paid, &now, &b.Guest)
 	if errors.Is(err, sql.ErrNoRows) {
 		return b, command.ErrSession
@@ -73,7 +77,7 @@ func lookup(ctx context.Context, q reader, id command.Owner, key string, at *tim
   LEFT JOIN analysis_pack_receipt p USING (guest_hash,request_key)
   CROSS JOIN (SELECT coalesce($5::timestamptz,statement_timestamp()) AS as_of) instant
   WHERE o.guest_hash=$1 AND o.request_key=$2 AND o.started_at>instant.as_of-$3::interval
-   AND g.created_at>instant.as_of-$4::interval`,
+   AND NOT g.ended AND g.created_at>instant.as_of-$4::interval`,
 		id[:], key, command.ReceiptLifetime, command.GuestLifetime, at).
 		Scan(&e.Kind, &fingerprint, &e.State, &e.Started, &e.Failure, &e.Debit, &common, &version, &body, &now,
 			&month, &credit.Free, &credit.Paid)
@@ -135,7 +139,7 @@ func (l Ledger) updateOnce(ctx context.Context, id command.Owner, key string, wr
 	var previous *domain.Operation
 	var created time.Time
 	err = tx.QueryRowContext(ctx, `SELECT free_month,free_remaining,demo_remaining,created_at
-   FROM analysis_guest WHERE guest_hash=$1 FOR UPDATE`, id[:]).
+   FROM analysis_guest WHERE guest_hash=$1 AND NOT ended FOR UPDATE`, id[:]).
 		Scan(&stored.Month, &stored.Free, &stored.Paid, &created)
 	if errors.Is(err, sql.ErrNoRows) {
 		return command.Commit{}, command.ErrSession

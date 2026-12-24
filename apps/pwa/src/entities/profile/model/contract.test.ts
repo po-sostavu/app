@@ -34,10 +34,9 @@ describe('Серверный профиль', () => {
       profileBody(state, {
         action: 'login',
         provider: 'vk',
-        value: { preferences: 'тест', budget: [] },
       }),
     );
-    expect(login.settings.price_categories).toEqual(state.profile?.budget);
+    expect(login).toEqual({ action: 'login', provider: 'vk', revision: profile.revision });
     const save = JSON.parse(
       profileBody(state, { action: 'save', value: { preferences: 'тест', budget: ['luxury'] } }),
     );

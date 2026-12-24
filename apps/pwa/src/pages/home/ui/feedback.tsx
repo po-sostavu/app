@@ -58,7 +58,7 @@ export function Feedback({ online }: { online: boolean }) {
         color="orange"
         title={
           code === 'unreadable_label'
-            ? 'Мало читаемых названий'
+            ? 'Не удалось прочитать состав'
             : reshoot
               ? 'Нужен другой снимок'
               : 'Проверка не завершена'

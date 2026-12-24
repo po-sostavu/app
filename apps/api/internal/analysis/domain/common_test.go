@@ -37,6 +37,20 @@ func TestCommonIdentityAndSpelling(t *testing.T) {
 	}
 }
 
+func TestSameCautionForDifferentIngredients(t *testing.T) {
+	t.Parallel()
+	c := validCommon()
+	const reason = "Может не подойти при чувствительной коже."
+	c.Cautions = []Evidence{{reason, "Parfum"}, {reason, "Sodium Laureth Sulfate"}}
+	if !c.ValidFor(c.Names()) {
+		t.Fatal("ignored distinct ingredients")
+	}
+	c.Cautions[1].Fact = "Parfum"
+	if c.ValidFor(c.Names()) {
+		t.Fatal("accepted duplicate caution")
+	}
+}
+
 func TestCommonRejectsBrokenEvidence(t *testing.T) {
 	t.Parallel()
 	for i, breakIt := range []func(*Common){

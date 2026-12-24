@@ -65,7 +65,7 @@ export function profileFrom(value: unknown): Profile | null {
     typeof value.revision !== 'string' ||
     !value.revision
   ) {
-    throw new Error('Invalid local profile');
+    throw new Error('Invalid profile');
   }
   return {
     preferences: value.preferences,

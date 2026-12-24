@@ -7,10 +7,9 @@ export type State = {
   provider: Provider;
   revision: string;
   profile: Profile | null;
-  legacy: boolean;
 };
 export type Action =
-  | { action: 'login'; provider: DemoProvider; value?: Preferences }
+  | { action: 'login'; provider: DemoProvider }
   | { action: 'save'; value: Preferences }
   | { action: 'share' | 'delete' | 'logout' }
   | { action: 'import'; token: string };
@@ -39,7 +38,7 @@ export function parseReply(raw: unknown): Reply {
         revision: x.revision,
       })
     : null;
-  const state = { provider, revision: x.revision, profile, legacy: false } satisfies State;
+  const state = { provider, revision: x.revision, profile } satisfies State;
   if (x.token === undefined) return { state };
   if (
     typeof x.token !== 'string' ||

@@ -12,13 +12,14 @@ function jpeg(canvas: HTMLCanvasElement, quality: number) {
 async function encodeUpload(
   source: HTMLImageElement | HTMLCanvasElement,
   region: ImageRegion,
+  crop = false,
 ): Promise<LabelFrame> {
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d', { alpha: false });
   if (!ctx) throw new PhotoError('Браузер не смог подготовить снимок. Попробуйте другое фото.');
   try {
     for (const side of [1800, 1440, 1120]) {
-      const { width, height } = dimensions(region.width, region.height, side);
+      const { width, height } = dimensions(region.width, region.height, side, crop);
       canvas.width = width;
       canvas.height = height;
       ctx.fillStyle = '#fff';
@@ -89,6 +90,6 @@ export async function cropPhoto(
   await image.decode();
   if (image.naturalWidth !== original.width || image.naturalHeight !== original.height)
     throw new PhotoError('Снимок изменился. Откройте его заново.');
-  const upload = await encodeUpload(image, region);
+  const upload = await encodeUpload(image, region, !sameFrame(region, full));
   return { original, upload, crop: sameFrame(region, full) ? undefined : region };
 }
