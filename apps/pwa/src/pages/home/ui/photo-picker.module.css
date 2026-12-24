@@ -1,7 +1,7 @@
 .art {
   display: grid;
   width: 100%;
-  height: clamp(94px, min(29svh, 63vw), 248px);
+  height: clamp(74px, min(29svh, 63vw, 100svh - 31rem), 248px);
   place-items: center;
   background: light-dark(#eaf2e8, #20372e);
   color: light-dark(var(--mantine-color-eco-8), #bcdfc9);
@@ -46,12 +46,7 @@
 .actions button :global(.mantine-Button-section) {
   margin-inline: 3px;
 }
-@media (max-height: 38rem) {
-  .art {
-    height: clamp(74px, calc(100svh - 28.5rem), 145px);
-  }
-}
-@media (max-height: 27rem) {
+@media (max-height: 33rem) {
   .art {
     display: none;
   }
@@ -59,5 +54,14 @@
 @media (max-width: 22rem) {
   .actions > button:not(:last-child) {
     font-size: 0.875rem;
+  }
+}
+
+@media (max-height: 22em) {
+  .subtitle {
+    max-width: none;
+  }
+  .picker {
+    gap: var(--mantine-spacing-xs);
   }
 }

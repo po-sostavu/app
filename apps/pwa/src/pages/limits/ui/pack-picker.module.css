@@ -69,3 +69,12 @@
 .offer:active {
   background: var(--app-tint);
 }
+@media (max-height: 45em) {
+  .picker {
+    padding-block: 10px;
+  }
+  .offer {
+    min-height: 54px;
+    padding-block: 4px;
+  }
+}

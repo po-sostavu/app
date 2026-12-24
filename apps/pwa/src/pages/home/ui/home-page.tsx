@@ -89,7 +89,7 @@ export function HomePage() {
   return (
     <Stack className={styles.flow}>
       <Paper className={styles.check} data-empty={!photo && showPicker}>
-        <Stack gap="sm">
+        <Stack gap="sm" className={styles.actions}>
           {showPicker ? (
             <PhotoPicker photo={photo} onChange={choose} onPreparing={setPreparing} />
           ) : (

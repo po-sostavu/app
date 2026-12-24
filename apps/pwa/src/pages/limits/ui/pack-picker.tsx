@@ -71,25 +71,23 @@ function Offers({ offers }: { offers: Offer[] }) {
         ) : (
           <>
             {rejection && <Alert color="orange">{rejectionText}</Alert>}
-            <Group gap="xs" role="status" wrap="nowrap" className={styles.feedback}>
-              {claiming ? (
-                <>
-                  <Loader size={16} />
-                  <Text size="sm">Оформляем покупку…</Text>
-                </>
-              ) : credited ? (
-                <>
-                  <IconCheck size={18} aria-hidden="true" />
-                  <Text size="sm" fw={650}>
-                    Добавлено {credited} проверок
-                  </Text>
-                </>
-              ) : (
-                <Text size="sm" c="dimmed">
-                  Купленные проверки не сгорают в конце месяца
-                </Text>
-              )}
-            </Group>
+            {(claiming || credited) && (
+              <Group gap="xs" role="status" wrap="nowrap" className={styles.feedback}>
+                {claiming ? (
+                  <>
+                    <Loader size={16} />
+                    <Text size="sm">Оформляем покупку…</Text>
+                  </>
+                ) : (
+                  <>
+                    <IconCheck size={18} aria-hidden="true" />
+                    <Text size="sm" fw={650}>
+                      Добавлено {credited} проверок
+                    </Text>
+                  </>
+                )}
+              </Group>
+            )}
             <Stack gap="xs">
               {offers.map((offer) => (
                 <button
