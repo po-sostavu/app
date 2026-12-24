@@ -53,7 +53,7 @@ export function useOperation() {
         client.setQueryData(balanceKey, balance);
         if (!balance.free && !balance.paid) throw new Failure('limit_exhausted');
       }
-      const current = await accessProfile();
+      const current = await accessProfile(signal);
       if (!current || current.revision !== next.revision) throw new Failure('changed');
       if (signal.aborted) throw new Failure('cancelled');
       remember(next);
