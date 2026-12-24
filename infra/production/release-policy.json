@@ -1,4 +1,4 @@
 {
   "rollback_compatible": true,
-  "scope": "0.5.4 adds optional API v1 result fields, analytics and PWA fixes. PostgreSQL schema unchanged. 0.5.3 can read issued receipts and safely declines to reassess partial labels. The new PWA accepts previous results and tolerates missing analytics. Roll back to 0.5.3 without migrations. See docs/releases/0.5.4.md."
+  "scope": "0.6.0 adds analysis_guest.ended with a false default. API v1 rotates session cookies and retains the previous response shape. Roll back the route to 0.5.4 without dropping the column. The old API ignores ended and uses its previous demo login policy. Both versions can display v1 receipts, but reassessment requires matching common rules. See docs/releases/0.6.0.md."
 }

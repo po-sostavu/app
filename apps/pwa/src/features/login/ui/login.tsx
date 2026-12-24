@@ -1,10 +1,10 @@
 import { useState } from 'react';
 
-import { Alert, Button, Modal, Paper, Stack, Title } from '@mantine/core';
+import { Alert, Button, Modal, Paper, Stack, Text, Title } from '@mantine/core';
 import { useNetwork } from '@mantine/hooks';
 import { IconBrandVk } from '@tabler/icons-react';
 
-import { ProfileConflict, useProfile } from '@/entities/profile';
+import { useProfile } from '@/entities/profile';
 import type { DemoProvider } from '@/entities/profile';
 
 import { record } from '@/shared/analytics';
@@ -24,7 +24,7 @@ function ProviderIcon({ provider }: { provider: DemoProvider }) {
 }
 
 function useLogin(onSuccess?: () => void) {
-  const { data: profile, legacy, provider, refetch, update, isPending } = useProfile();
+  const { provider, refetch, update, isPending } = useProfile();
   const { online } = useNetwork();
   const [busy, setBusy] = useState(false);
   const notify = useNotify();
@@ -36,13 +36,12 @@ function useLogin(onSuccess?: () => void) {
       await update({
         action: 'login',
         provider: method,
-        value: legacy && profile ? profile : undefined,
       });
       record({ kind: 'login_succeeded' });
       notify('success', 'Вы вошли в профиль');
       onSuccess?.();
-    } catch (reason) {
-      if (reason instanceof ProfileConflict) await refetch();
+    } catch {
+      await refetch();
       notify('error', 'Не удалось войти. Попробуйте ещё раз.');
     } finally {
       setBusy(false);
@@ -69,6 +68,10 @@ function LoginOptions({
 }: ReturnType<typeof useLogin>) {
   return (
     <Stack gap="sm" aria-busy={busy}>
+      <Text size="sm">
+        Это демовход. Каждый раз вы получаете новый профиль и 10 бесплатных проверок. Настройки и
+        пакеты с прошлого входа не переносятся.
+      </Text>
       {(['vk', 'yandex'] as const).map((method) => (
         <Button
           key={method}

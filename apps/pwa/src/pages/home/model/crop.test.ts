@@ -33,6 +33,13 @@ describe('выделение состава на исходной этикетк
       height: 1175,
     });
   });
+  it('разрешает плотную обрезку этикетки с читаемыми строками', () => {
+    const label = { x: 0, y: 0, width: 440, height: 204 };
+    expect(usable({ width: 490, height: 650 }, label)).toBe(true);
+    expect(usable(source, { ...label, width: 319 })).toBe(false);
+    expect(usable(source, { ...label, height: 199 })).toBe(false);
+    expect(usable(label, label)).toBe(false);
+  });
   it('не пропускает вырожденную область и слишком мелкую надпись', () => {
     const tiny = adjust(source, crop, 'nw', 2000, 3000);
     expect(tiny).toEqual({ x: 889, y: 1329, width: 1, height: 1 });

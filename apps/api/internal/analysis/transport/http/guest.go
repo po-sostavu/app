@@ -49,6 +49,10 @@ func session(c *fiber.Ctx) (command.Session, error) {
 	return command.ParseSession(c.Cookies(cookieName))
 }
 
+func setSession(c *fiber.Ctx, s command.Session) {
+	c.Cookie(&fiber.Cookie{Name: cookieName, Value: s.CookieValue(), Secure: true, HTTPOnly: true, SameSite: "Strict", Path: "/"})
+}
+
 func protect(c *fiber.Ctx) error {
 	if c.Get("X-PoSostavu") != "1" || !sameOrigin(c) {
 		return httpserver.RespondError(c, 403, "origin_denied", "Запрос разрешён только из приложения")
@@ -82,7 +86,7 @@ func RegisterGuest(app *fiber.App, ledger command.Ledger) {
 			return problem(c, err)
 		}
 		if s != old {
-			c.Cookie(&fiber.Cookie{Name: cookieName, Value: s.CookieValue(), Secure: true, HTTPOnly: true, SameSite: "Strict", Path: "/", MaxAge: int(command.GuestLifetime / time.Second)})
+			setSession(c, s)
 		}
 		return c.JSON(balance(b))
 	})

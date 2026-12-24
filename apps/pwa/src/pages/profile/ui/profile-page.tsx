@@ -66,7 +66,6 @@ function ProfileEditor({ accountState }: { accountState: ReturnType<typeof usePr
     refetch,
     changeProfile,
     provider,
-    legacy,
     update,
     revision,
   } = accountState;
@@ -141,11 +140,10 @@ function ProfileEditor({ accountState }: { accountState: ReturnType<typeof usePr
     setDraft({ ...values, ...value });
   }
 
-  function showSuccess(text: string, cleanupFailed: boolean) {
+  function showSuccess(text: string) {
     setDraft(null);
     setChecked(false);
-    if (cleanupFailed) notify('error', text + '. Не удалось удалить старую копию с устройства.');
-    else notify('success', text);
+    notify('success', text);
   }
   async function account(action: 'share' | 'import' | 'logout', token = '') {
     if (busy || (stale && action !== 'logout')) throw new Error('Сначала обновите профиль.');
@@ -163,8 +161,8 @@ function ProfileEditor({ accountState }: { accountState: ReturnType<typeof usePr
         });
         setSharing(true);
       } else {
-        const result = await update({ action, token });
-        showSuccess('Настройки перенесены', result.cleanupFailed);
+        await update({ action, token });
+        showSuccess('Настройки перенесены');
       }
     } catch (e) {
       if (e instanceof ProfileConflict) {
@@ -197,14 +195,13 @@ function ProfileEditor({ accountState }: { accountState: ReturnType<typeof usePr
     try {
       const result = await changeProfile(values.revision, remove ? null : values);
       const stored = result.state.profile;
-      showSuccess(remove ? 'Профиль удалён' : 'Профиль сохранён', result.cleanupFailed);
+      showSuccess(remove ? 'Профиль удалён' : 'Профиль сохранён');
       if (stored && online && updateResult) {
         reassess(stored.revision);
         void navigate('/');
         return;
       }
-      if (stored && from === 'analysis' && photo && !result.cleanupFailed)
-        void navigate('/', { replace: true });
+      if (stored && from === 'analysis' && photo) void navigate('/', { replace: true });
     } catch (reason) {
       if (reason instanceof ProfileConflict) {
         setDraft(values);
@@ -234,7 +231,7 @@ function ProfileEditor({ accountState }: { accountState: ReturnType<typeof usePr
         <Title order={1} className={styles.title}>
           Профиль
         </Title>
-        {profile && !legacy && (
+        {profile && (
           <ActionIcon
             size={44}
             aria-label="Поделиться профилем"
@@ -392,7 +389,7 @@ function ProfileEditor({ accountState }: { accountState: ReturnType<typeof usePr
                   : 'Для сохранения и пересчёта нужно подключение к сети.'}
               </Text>
             )}
-            {profile && !legacy && !changed && !stale ? (
+            {profile && !changed && !stale ? (
               <Button
                 component={Link}
                 to="/"
@@ -409,16 +406,17 @@ function ProfileEditor({ accountState }: { accountState: ReturnType<typeof usePr
               >
                 {online && updateResult
                   ? 'Сохранить и пересчитать'
-                  : legacy
-                    ? 'Перенести профиль'
-                    : profile
-                      ? 'Сохранить изменения'
-                      : 'Сохранить профиль'}
+                  : profile
+                    ? 'Сохранить изменения'
+                    : 'Сохранить профиль'}
               </Button>
             )}
           </Stack>
         </Stack>
       </Paper>
+      <Text size="sm" c="dimmed">
+        После выхода вы потеряете доступ к этому профилю и остатку проверок.
+      </Text>
       <Group justify="space-between" gap="xs">
         <Button
           variant="subtle"
@@ -440,7 +438,7 @@ function ProfileEditor({ accountState }: { accountState: ReturnType<typeof usePr
             px="sm"
             size="compact-sm"
             leftSection={<IconTrash size={19} aria-hidden="true" />}
-            disabled={busy || stale || checking || allowance.claiming || (!legacy && !online)}
+            disabled={busy || stale || checking || allowance.claiming || !online}
             onClick={() => {
               setDraft(values);
               setConfirming(true);
@@ -462,7 +460,7 @@ function ProfileEditor({ accountState }: { accountState: ReturnType<typeof usePr
           <Text>
             {stale
               ? 'Профиль изменился. Проверьте его перед удалением.'
-              : 'Восстановить профиль не получится.'}
+              : 'Настройки будут удалены. Вы потеряете доступ к оставшимся проверкам.'}
           </Text>
           <Button
             variant="default"

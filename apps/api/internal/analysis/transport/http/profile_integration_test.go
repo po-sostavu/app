@@ -36,7 +36,7 @@ func TestProfileTransfer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = db.Close() }()
+	t.Cleanup(func() { _ = db.Close() })
 	store := ledgerdb.Ledger{DB: db, Timeout: cfg.Database.QueryTimeout}
 	service := command.Profiles{Store: store, Identity: command.DemoIdentity{}}
 	app := httpserver.New(ctx, cfg.HTTP, db, cfg.Database.QueryTimeout, slog.New(slog.NewJSONHandler(io.Discard, nil)))
@@ -76,6 +76,15 @@ func TestProfileTransfer(t *testing.T) {
 		}
 		var r profileResponse
 		if status == 200 {
+			if cookies := res.Cookies(); len(cookies) > 0 {
+				next, err := command.ParseSession(cookies[0].Value)
+				if err != nil {
+					t.Fatal(err)
+				}
+				guests[who] = next
+				owner := next.Owner()
+				t.Cleanup(func() { _, _ = db.Exec("DELETE FROM analysis_guest WHERE guest_hash=$1", owner[:]) })
+			}
 			if err := json.NewDecoder(res.Body).Decode(&r); err != nil {
 				t.Fatal(err)
 			}
@@ -99,7 +108,17 @@ func TestProfileTransfer(t *testing.T) {
 	}
 	login := `{"action":"login","provider":"vk","settings":{"preferences":"O'Brien","price_categories":["luxury","premium","midrange","affordable"]}}`
 	key := uuid.NewString()
+	before := guests[0]
 	first := call(0, origin, key, login, 200)
+	after := guests[0]
+	if after == before {
+		t.Fatal("login did not rotate cookie")
+	}
+	guests[0] = before
+	call(0, origin, "", "", 401)
+	if call(0, origin, key, login, 200).Revision != first.Revision || guests[0] != after {
+		t.Fatal("lost login response created another session")
+	}
 	if first.Provider != "vk" || first.Preferences != "O'Brien" || len(first.Categories) != 4 || first.Revision == "" {
 		t.Fatal("wrong stored settings")
 	}
@@ -179,7 +198,7 @@ func TestProfileTransfer(t *testing.T) {
 	logout := fmt.Sprintf(`{"action":"logout","revision":%q}`, saved.Revision)
 	logoutKey := uuid.NewString()
 	out := call(0, origin, logoutKey, logout, 200)
-	if out.Revision == "" || out.Revision == saved.Revision {
+	if out.Revision != "" {
 		t.Fatal("logout did not change revision")
 	}
 	for _, response := range []profileResponse{out, call(0, origin, logoutKey, logout, 200), call(0, origin, "", "", 200)} {
@@ -188,10 +207,10 @@ func TestProfileTransfer(t *testing.T) {
 		}
 	}
 	call(loser.n, origin, uuid.NewString(), redeem(shared.Token), 410)
-	call(0, origin, uuid.NewString(), fmt.Sprintf(`{"action":"share","revision":%q}`, out.Revision), 409)
+	call(0, origin, uuid.NewString(), fmt.Sprintf(`{"action":"share","revision":%q}`, saved.Revision), 409)
 	back := call(0, origin, uuid.NewString(), fmt.Sprintf(`{"action":"login","provider":"vk","revision":%q}`, out.Revision), 200)
-	if back.Provider != "vk" || back.Preferences != saved.Preferences || len(back.Categories) != 4 {
-		t.Fatal("login lost settings")
+	if back.Provider != "vk" || back.Preferences != "" || len(back.Categories) != 0 || back.Revision == saved.Revision {
+		t.Fatal("login inherited settings")
 	}
 	call(0, origin, logoutKey, logout, 409)
 	call(0, origin, uuid.NewString(), logout, 409)

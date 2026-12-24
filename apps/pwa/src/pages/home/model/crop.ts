@@ -22,7 +22,7 @@ export function usable(frame: ImageSize, { x, y, width, height }: ImageRegion) {
   )
     return false;
   try {
-    dimensions(width, height);
+    dimensions(width, height, 1800, width < frame.width || height < frame.height);
     return true;
   } catch {
     return false;

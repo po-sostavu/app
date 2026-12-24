@@ -25,10 +25,17 @@ function profileChannel() {
 export function useProfileSync() {
   const client = useQueryClient();
   useEffect(() => {
+    // Releases before 0.5 kept a single profile here. Never read it into a new login.
+    try {
+      indexedDB.deleteDatabase('posostavu');
+    } catch {
+      // The browser may block storage. Profile requests only use the API.
+    }
     channel = profileChannel();
     if (!channel) return;
     channel.onmessage = ({ data }) => {
-      if (data === 'signed-out') void client.resetQueries({ queryKey: profileKey });
+      if (data === 'signed-out' || data === 'signed-in')
+        void client.resetQueries({ queryKey: profileKey });
       else void client.invalidateQueries({ queryKey: profileKey });
     };
     return () => {
@@ -57,13 +64,17 @@ export function useProfile() {
     if (!state) throw new SessionMissing();
     const body = profileBody(state, action);
     if (pending.current?.body !== body) pending.current = { body, key: crypto.randomUUID() };
-    const result = await writeProfile(state, action, body, pending.current.key);
+    const result = await writeProfile(body, pending.current.key);
     pending.current = null;
     if (action.action !== 'share') {
       await client.cancelQueries({ queryKey: profileKey });
       client.setQueryData(profileKey, result.state);
       channel?.postMessage(
-        action.action === 'logout' || action.action === 'delete' ? 'signed-out' : 'changed',
+        action.action === 'login'
+          ? 'signed-in'
+          : action.action === 'logout' || action.action === 'delete'
+            ? 'signed-out'
+            : 'changed',
       );
     }
     return result;
@@ -82,7 +93,6 @@ export function useProfile() {
     data: state?.profile,
     provider: state?.provider,
     signedIn: state?.provider === 'vk' || state?.provider === 'yandex',
-    legacy: state?.legacy,
     revision: state?.revision,
     changeProfile,
     update,
