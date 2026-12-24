@@ -239,6 +239,12 @@ func (l Ledger) Sweep(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	_, err = l.DB.ExecContext(ctx, `DELETE FROM analysis_profile_command WHERE (guest_hash,request_key) IN (
+ SELECT guest_hash,request_key FROM analysis_profile_command WHERE created_at<=statement_timestamp()-$1::interval
+ ORDER BY created_at LIMIT 500)`, command.ReceiptLifetime)
+	if err != nil {
+		return err
+	}
 	_, err = l.DB.ExecContext(ctx, `DELETE FROM analysis_guest WHERE guest_hash IN (
  SELECT guest_hash FROM analysis_guest WHERE created_at<=statement_timestamp()-$1::interval
  ORDER BY created_at LIMIT 100 FOR UPDATE SKIP LOCKED)`, command.GuestLifetime)

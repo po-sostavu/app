@@ -73,6 +73,7 @@ func run() int {
 	store := ledgerdb.Ledger{DB: db, Timeout: cfg.Database.QueryTimeout}
 	ledger := command.Ledger{Store: store}
 	analysishttp.RegisterGuest(app, ledger)
+	analysishttp.RegisterProfiles(app, command.Profiles{Store: store, Identity: command.DemoIdentity{}})
 	commonStore := ledgerdb.Common{DB: db, Timeout: cfg.Database.QueryTimeout}
 	client := openai.New(cfg.AI)
 	shared := command.Shared{Store: commonStore, Model: client}
