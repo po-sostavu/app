@@ -45,10 +45,14 @@ func createMember(t *testing.T, l Ledger, free int) command.Session {
 	id := s.Owner()
 	t.Cleanup(func() { _, _ = l.DB.Exec("DELETE FROM analysis_guest WHERE guest_hash=$1", id[:]) })
 	profiles := command.Profiles{Store: l, Identity: command.DemoIdentity{}}
-	if _, err = profiles.Change(t.Context(), s, request(s, 200).Key, command.ProfileChange{Action: "login", Provider: "vk"}); err != nil {
+	login, err := profiles.Change(t.Context(), s, request(s, 200).Key, command.ProfileChange{Action: "login", Provider: "vk"})
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = l.DB.Exec("UPDATE analysis_guest SET free_remaining=$2 WHERE guest_hash=$1", id[:], free); err != nil {
+	s = login.Session
+	member := s.Owner()
+	t.Cleanup(func() { _, _ = l.DB.Exec("DELETE FROM analysis_guest WHERE guest_hash=$1", member[:]) })
+	if _, err = l.DB.Exec("UPDATE analysis_guest SET free_remaining=$2 WHERE guest_hash=$1", member[:], free); err != nil {
 		t.Fatal(err)
 	}
 	if same, b, err := api.Open(t.Context(), s); err != nil || same != s || b.Guest || b.Free != free {
@@ -331,5 +335,60 @@ func TestReceiptExpiry(t *testing.T) {
 	}
 	if err = db.DB.Get(&count, "SELECT count(*) FROM analysis_operation WHERE guest_hash=$1", owner[:]); err != nil || count != 1 {
 		t.Fatal("activation was not idempotent")
+	}
+}
+
+func TestConcurrentLoginAndSessionRevocation(t *testing.T) {
+	a, b := testStore(t), testStore(t)
+	ctx := t.Context()
+	s, _, err := (command.Ledger{Store: a}).Open(ctx, command.Session{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cleanup := func(session command.Session) {
+		id := session.Owner()
+		t.Cleanup(func() { _, _ = a.DB.Exec("DELETE FROM analysis_guest WHERE guest_hash=$1", id[:]) })
+	}
+	cleanup(s)
+	type outcome struct {
+		reply command.ProfileReply
+		err   error
+	}
+	done := make(chan outcome, 2)
+	start := make(chan struct{})
+	input := command.ProfileChange{Action: "login", Provider: "vk"}
+	key := request(s, 10).Key
+	for _, db := range []Ledger{a, b} {
+		go func() {
+			<-start
+			p := command.Profiles{Store: db, Identity: command.DemoIdentity{}}
+			reply, err := p.Change(ctx, s, key, input)
+			done <- outcome{reply, err}
+		}()
+	}
+	close(start)
+	first, second := <-done, <-done
+	if first.err != nil || second.err != nil || first.reply.Session == (command.Session{}) || first.reply.Session != second.reply.Session || first.reply.Profile.Revision != second.reply.Profile.Revision {
+		t.Fatalf("concurrent retry failed: %v, %v", first.err, second.err)
+	}
+	user := first.reply.Session
+	cleanup(user)
+	p := command.Profiles{Store: b, Identity: command.DemoIdentity{}}
+	if _, err := p.Change(ctx, s, request(s, 11).Key, input); err != command.ErrSession {
+		t.Fatalf("other login accepted on retired session: %v", err)
+	}
+	guest, err := p.Change(ctx, user, request(user, 12).Key, command.ProfileChange{Action: "logout", Revision: first.reply.Profile.Revision})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cleanup(guest.Session)
+	if _, err := p.Change(ctx, s, key, input); err != command.ErrSession {
+		t.Fatalf("replay restored signed out user: %v", err)
+	}
+	if _, err := a.Balance(ctx, user.Owner()); err != command.ErrSession {
+		t.Fatalf("old user still active: %v", err)
+	}
+	if _, err := p.Read(ctx, user); err != command.ErrSession {
+		t.Fatalf("retired profile still visible: %v", err)
 	}
 }

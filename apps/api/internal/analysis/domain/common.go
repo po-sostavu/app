@@ -13,7 +13,7 @@ import (
 const (
 	NormalizationVersion = 1
 	SchemaVersion        = 1
-	RulesVersion         = 3
+	RulesVersion         = 4
 )
 
 // The label gives a relative order, not a formula. This applies to every
@@ -97,14 +97,18 @@ func validProse(s string, limit int) bool {
 
 func general(s string) bool { return validProse(s, 260) && !personal.MatchString(s) }
 
-func validEvidence(items []Evidence, names []string, minCount, maxCount int, accept func(string) bool) bool {
+func validEvidence(items []Evidence, names []string, minCount, maxCount int, perIngredient bool) bool {
 	if items == nil || len(items) < minCount || len(items) > maxCount {
 		return false
 	}
-	seen := map[string]bool{}
+	seen := map[[2]string]bool{}
 	for _, e := range items {
-		key := strings.ToLower(strings.TrimRight(e.Reason, ". !"))
-		if !slices.Contains(names, e.Fact) || !accept(e.Reason) || seen[key] {
+		key := [2]string{strings.ToLower(strings.TrimRight(e.Reason, ". !"))}
+		// Different ingredients can warrant the same caution.
+		if perIngredient {
+			key[1] = strings.ToLower(e.Fact)
+		}
+		if !slices.Contains(names, e.Fact) || !general(e.Reason) || seen[key] {
 			return false
 		}
 		seen[key] = true
@@ -114,7 +118,7 @@ func validEvidence(items []Evidence, names []string, minCount, maxCount int, acc
 
 func (c Common) ValidFor(names []string) bool {
 	if !general(c.Summary) || len(names) < 3 || len(names) > MaxIngredients || len(names) != len(c.Ingredients) ||
-		len(c.Limitations) < 1 || len(c.Limitations) > 3 || !validEvidence(c.Reasons, names, 1, 3, general) || !validEvidence(c.Cautions, names, 0, 4, general) {
+		len(c.Limitations) < 1 || len(c.Limitations) > 3 || !validEvidence(c.Reasons, names, 1, 3, false) || !validEvidence(c.Cautions, names, 0, 4, true) {
 		return false
 	}
 	for i, item := range c.Ingredients {

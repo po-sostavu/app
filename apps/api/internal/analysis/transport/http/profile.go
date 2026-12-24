@@ -84,6 +84,9 @@ func RegisterProfiles(app *fiber.App, profiles command.Profiles) {
 		case err != nil:
 			return problem(c, err)
 		}
+		if reply.Rotated {
+			setSession(c, reply.Session)
+		}
 		return sendProfile(c, reply)
 	})
 }

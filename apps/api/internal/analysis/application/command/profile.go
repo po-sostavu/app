@@ -32,7 +32,8 @@ type ProfileChange struct {
 }
 
 type ProfileWrite struct {
-	Owner                      Owner
+	Owner, NextOwner           Owner
+	NextFingerprint            [32]byte
 	Key                        string
 	Action, Revision, Provider string
 	Values                     *Settings
@@ -41,6 +42,8 @@ type ProfileWrite struct {
 
 type ProfileReply struct {
 	Profile SavedProfile
+	Rotated bool
+	Session Session
 	Token   string
 	Expires time.Time
 }
@@ -149,10 +152,23 @@ func (p Profiles) Change(ctx context.Context, s Session, key string, change Prof
 		write.Values = values
 		prices = strings.Join(values.Categories, ",")
 	}
-	write.Fingerprint = s.Fingerprint([]byte("profile/v1"), []byte(change.Action), []byte(change.Provider), []byte(change.Revision), []byte(prefs), []byte(prices), write.ShareHash[:])
+	fields := [][]byte{[]byte("profile/v1"), []byte(change.Action), []byte(change.Provider), []byte(change.Revision), []byte(prefs), []byte(prices), write.ShareHash[:]}
+	write.Fingerprint = s.Fingerprint(fields...)
+	var next Session
+	switch change.Action {
+	case "login", "logout", "delete":
+		// A lost Set-Cookie can be retried with the original secret and key.
+		// The key alone never grants access to the resulting session.
+		next = Session(s.Fingerprint([]byte("session-transition/v1"), []byte(key)))
+		write.NextOwner = next.Owner()
+		write.NextFingerprint = next.Fingerprint(fields...)
+	}
 	out, err := p.Store.WriteProfile(ctx, write)
 	if err == nil {
 		out.Token = share
+		if out.Rotated {
+			out.Session = next
+		}
 	}
 	return out, err
 }

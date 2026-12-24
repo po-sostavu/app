@@ -17,7 +17,7 @@ func readProfile(ctx context.Context, db reader, id command.Owner) (command.Save
 	err := db.QueryRowContext(ctx, `SELECT coalesce(p.demo_provider,'guest'), coalesce(p.preferences,''),
    coalesce(array_to_string(p.categories,','),''),coalesce(p.revision::text,'')
    FROM analysis_guest g LEFT JOIN analysis_profile p USING(guest_hash)
-   WHERE g.guest_hash=$1 AND g.created_at>clock_timestamp()-$2::interval`, id[:], command.GuestLifetime).
+   WHERE g.guest_hash=$1 AND NOT g.ended AND g.created_at>clock_timestamp()-$2::interval`, id[:], command.GuestLifetime).
 		Scan(&p.Provider, &p.Preferences, &categories, &p.Revision)
 	if errors.Is(err, sql.ErrNoRows) {
 		return p, command.ErrSession
@@ -43,8 +43,18 @@ func (l Ledger) WriteProfile(ctx context.Context, w command.ProfileWrite) (comma
 		return reply, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	var exists bool
-	err = tx.QueryRowContext(ctx, `SELECT true FROM analysis_guest WHERE guest_hash=$1 FOR UPDATE`, w.Owner[:]).Scan(&exists)
+	// Serialize a transition against purchases, checks and other profile writes.
+	lock := func(id command.Owner) error {
+		var exists bool
+		return tx.QueryRowContext(ctx, "SELECT true FROM analysis_guest WHERE guest_hash=$1 AND NOT ended FOR UPDATE", id[:]).Scan(&exists)
+	}
+	err = lock(w.Owner)
+	if errors.Is(err, sql.ErrNoRows) && w.NextOwner != (command.Owner{}) {
+		// The first response may have been lost before the browser received its cookie.
+		w.Owner, w.Fingerprint = w.NextOwner, w.NextFingerprint
+		reply.Rotated = true
+		err = lock(w.Owner)
+	}
 	if errors.Is(err, sql.ErrNoRows) {
 		return reply, command.ErrSession
 	}
@@ -79,13 +89,28 @@ func (l Ledger) WriteProfile(ctx context.Context, w command.ProfileWrite) (comma
 	if !errors.Is(err, sql.ErrNoRows) {
 		return reply, err
 	}
+	if reply.Rotated {
+		return reply, command.ErrSession
+	}
 	if w.Revision != current.Revision {
 		return reply, command.ProfileConflict
 	}
-	// A signed-out profile exposes only its revision until the next login.
+	// A hidden profile from a previous release must never be restored.
 	signedOut := current.Provider == "guest" && current.Revision != "" && current.Preferences == ""
 	if signedOut && w.Action != "login" || current.Provider == "guest" && w.Action == "logout" {
 		return reply, command.ProfileConflict
+	}
+	if w.NextOwner != (command.Owner{}) {
+		if err = endSession(ctx, tx, w, current); err != nil {
+			return reply, err
+		}
+		w.Owner, w.Fingerprint = w.NextOwner, w.NextFingerprint
+		if _, err = createGuest(ctx, tx, w.Owner); err != nil {
+			return reply, err
+		}
+		reply.Rotated = true
+		current = command.SavedProfile{Provider: "guest"}
+		reply.Profile = current
 	}
 	switch w.Action {
 	case "share":
@@ -94,19 +119,8 @@ func (l Ledger) WriteProfile(ctx context.Context, w command.ProfileWrite) (comma
 		}
 		err = tx.QueryRowContext(ctx, `UPDATE analysis_profile SET share_hash=$2, share_expires=clock_timestamp()+$3::interval
     WHERE guest_hash=$1 RETURNING share_expires`, w.Owner[:], w.ShareHash[:], command.LinkLifetime).Scan(&reply.Expires)
-	case "logout":
-		if current.Preferences != "" {
-			reply.Profile = command.SavedProfile{Provider: "guest"}
-			err = tx.QueryRowContext(ctx, `UPDATE analysis_profile SET demo_provider='guest',signed_out=true,
-    revision=gen_random_uuid(),share_hash=NULL,share_expires=NULL WHERE guest_hash=$1
-    RETURNING revision::text`, w.Owner[:]).Scan(&reply.Profile.Revision)
-			break
-		}
-		// An empty login has no settings to keep and cannot be a guest profile.
-		fallthrough
-	case "delete":
-		_, err = tx.ExecContext(ctx, "DELETE FROM analysis_profile WHERE guest_hash=$1", w.Owner[:])
-		reply.Profile = command.SavedProfile{Provider: "guest"}
+	case "logout", "delete":
+		// The replacement session is an empty guest.
 	default:
 		if w.Action == "import" {
 			current.Settings, err = consume(ctx, tx, w)
@@ -125,10 +139,6 @@ func (l Ledger) WriteProfile(ctx context.Context, w command.ProfileWrite) (comma
    categories=excluded.categories,revision=gen_random_uuid(),share_hash=NULL,share_expires=NULL,signed_out=false
    RETURNING revision::text`, w.Owner[:], current.Provider, current.Preferences, strings.Join(current.Categories, ",")).Scan(&current.Revision)
 		reply.Profile = current
-		if err == nil && signedOut {
-			// The database restores the saved settings for both supported API versions.
-			reply.Profile, err = readProfile(ctx, tx, w.Owner)
-		}
 	}
 	if err != nil {
 		return reply, err
@@ -141,6 +151,22 @@ func (l Ledger) WriteProfile(ctx context.Context, w command.ProfileWrite) (comma
 	return reply, tx.Commit()
 }
 
+func endSession(ctx context.Context, tx *sqlx.Tx, w command.ProfileWrite, current command.SavedProfile) error {
+	// Leave a signed-out profile hidden even for the previous API during rollout.
+	if w.Action == "delete" || current.Preferences == "" && current.Provider != "guest" {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM analysis_profile WHERE guest_hash=$1", w.Owner[:]); err != nil {
+			return err
+		}
+	} else if current.Preferences != "" {
+		if _, err := tx.ExecContext(ctx, `UPDATE analysis_profile SET demo_provider='guest',signed_out=true,
+        revision=gen_random_uuid(),share_hash=NULL,share_expires=NULL WHERE guest_hash=$1`, w.Owner[:]); err != nil {
+			return err
+		}
+	}
+	_, err := tx.ExecContext(ctx, "UPDATE analysis_guest SET ended=true WHERE guest_hash=$1", w.Owner[:])
+	return err
+}
+
 func consume(ctx context.Context, tx *sqlx.Tx, w command.ProfileWrite) (command.Settings, error) {
 	var out command.Settings
 	// Lock both profiles in stable order for simultaneous transfers in opposite directions.
@@ -151,7 +177,7 @@ func consume(ctx context.Context, tx *sqlx.Tx, w command.ProfileWrite) (command.
 	var codes string
 	err := tx.QueryRowContext(ctx, `UPDATE analysis_profile p SET share_hash=NULL,share_expires=NULL
    FROM analysis_guest g WHERE p.guest_hash=g.guest_hash AND p.guest_hash<>$1 AND p.share_hash=$2
-   AND p.share_expires>clock_timestamp() AND g.created_at>clock_timestamp()-$3::interval
+   AND p.share_expires>clock_timestamp() AND NOT g.ended AND g.created_at>clock_timestamp()-$3::interval
    RETURNING p.preferences,array_to_string(p.categories,',')`, w.Owner[:], w.ShareHash[:], command.GuestLifetime).Scan(&out.Preferences, &codes)
 	if errors.Is(err, sql.ErrNoRows) {
 		return out, command.LinkExpired

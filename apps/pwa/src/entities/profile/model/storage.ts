@@ -1,8 +1,7 @@
 import { env } from '@/shared/config';
 
 import { SessionMissing, TransferUnavailable, parseReply } from './contract';
-import type { Action, Reply, State } from './contract';
-import { legacyProfile } from './legacy';
+import type { Reply, State } from './contract';
 import { ProfileConflict } from './profile';
 
 async function request(signal?: AbortSignal, body?: string, key?: string): Promise<Reply> {
@@ -40,36 +39,13 @@ async function request(signal?: AbortSignal, body?: string, key?: string): Promi
 }
 
 export async function readProfile(signal?: AbortSignal): Promise<State> {
-  const { state } = await request(signal);
-  if (state.revision) return state;
-  // Storage can be disabled. It is only needed to import an earlier profile.
-  const previous = await legacyProfile().catch(() => null);
-  return previous ? { ...state, profile: previous, legacy: true } : state;
+  return (await request(signal)).state;
 }
 
 export async function accessProfile(signal?: AbortSignal) {
   return (await readProfile(signal)).profile;
 }
 
-export async function writeProfile(state: State, action: Action, body: string, key: string) {
-  const previous = state.legacy ? state.profile : null;
-  if (previous && action.action === 'delete') {
-    await legacyProfile(previous.revision);
-    return {
-      state: { ...state, legacy: false, profile: null },
-      cleanupFailed: false,
-      token: undefined,
-      expires: undefined,
-    };
-  }
-  const result = await request(undefined, body, key);
-  if (previous && result.state.revision) {
-    // Never remove a newer local edit made while this request was in flight.
-    try {
-      await legacyProfile(previous.revision);
-    } catch {
-      return { ...result, cleanupFailed: true };
-    }
-  }
-  return { ...result, cleanupFailed: false };
+export function writeProfile(body: string, key: string) {
+  return request(undefined, body, key);
 }
