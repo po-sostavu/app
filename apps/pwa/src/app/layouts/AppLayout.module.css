@@ -4,12 +4,16 @@
   min-height: 100dvh;
 }
 .shell .main {
+  display: flex;
   flex: 1 0 auto;
   min-height: 0;
   padding-block: var(--app-shell-padding);
 
   padding-left: max(var(--app-shell-padding), env(safe-area-inset-left, 0px));
   padding-right: max(var(--app-shell-padding), env(safe-area-inset-right, 0px));
+}
+.main[data-guest] {
+  padding-bottom: max(var(--app-shell-padding), env(safe-area-inset-bottom, 0px));
 }
 .main:focus {
   outline: none;
@@ -135,9 +139,13 @@
   }
 }
 
-@media (orientation: landscape) and (max-height: 32em) {
+@media (orientation: landscape) and (max-height: 32em),
+  (max-width: 61.99em) and (max-height: 45em) {
   .shell .main {
     padding-block: var(--mantine-spacing-sm);
+  }
+  .main[data-guest] {
+    padding-bottom: max(var(--mantine-spacing-sm), env(safe-area-inset-bottom, 0px));
   }
   .toolbar,
   .brand {
@@ -160,5 +168,13 @@
   .navLink svg {
     width: 18px;
     height: 18px;
+  }
+}
+@media (max-height: 22em) {
+  .shell .main {
+    padding-block: var(--mantine-spacing-xs);
+  }
+  .main[data-guest] {
+    padding-bottom: max(var(--mantine-spacing-xs), env(safe-area-inset-bottom, 0px));
   }
 }

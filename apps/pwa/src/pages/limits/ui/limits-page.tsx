@@ -1,12 +1,11 @@
 import { useState } from 'react';
 
-import { ActionIcon, Button, Group, Stack, Text, Title } from '@mantine/core';
+import { ActionIcon, Button, Group, Loader, Stack, Text, Title } from '@mantine/core';
 import { useNetwork, useReducedMotion } from '@mantine/hooks';
 import { IconRefresh, IconScan } from '@tabler/icons-react';
 import { Link } from 'react-router';
 
 import { BalancePanel, useCheck } from '@/features/check';
-import { LoginDialog } from '@/features/login';
 
 import { Disclosure } from '@/shared/ui';
 
@@ -48,35 +47,24 @@ function RefreshBalance() {
 
 export function LimitsPage() {
   const { online } = useNetwork();
-  const [loginOpen, setLoginOpen] = useState(false);
   const {
     needsLogin,
     allowance: { balance, exhausted },
     photo,
     result,
   } = useCheck();
+  if (needsLogin) return <Loader aria-label="Обновляем лимиты" m="auto" />;
   return (
-    <Stack gap="md">
+    <Stack className={styles.limits} gap="sm">
       <Group justify="space-between" gap="xs" wrap="nowrap">
         <Title order={1} className={styles.title}>
           Лимиты проверок
         </Title>
-        {!needsLogin && online && balance && <RefreshBalance />}
+        {online && balance && <RefreshBalance />}
       </Group>
-      {needsLogin ? (
-        <Stack gap="sm">
-          <Text>Войдите, чтобы узнать остаток проверок и выбрать пакет.</Text>
-          <Button aria-haspopup="dialog" onClick={() => setLoginOpen(true)} disabled={!online}>
-            Войти в профиль
-          </Button>
-        </Stack>
-      ) : (
-        <>
-          <BalancePanel />
-          <PackPicker />
-        </>
-      )}
-      {!needsLogin && balance && !exhausted && (photo || result) && (
+      <BalancePanel />
+      <PackPicker />
+      {balance && !exhausted && (photo || result) && (
         <Button component={Link} to="/" leftSection={<IconScan size={20} aria-hidden="true" />}>
           {result ? 'Вернуться к результату' : 'К анализу состава'}
         </Button>
@@ -97,7 +85,6 @@ export function LimitsPage() {
           </Text>
         </Stack>
       </Disclosure>
-      <LoginDialog opened={loginOpen} onClose={() => setLoginOpen(false)} />
     </Stack>
   );
 }

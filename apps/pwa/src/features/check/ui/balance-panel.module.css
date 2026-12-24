@@ -22,3 +22,8 @@
   border-radius: inherit;
   background: var(--app-accent);
 }
+@media (max-height: 45em) {
+  .panel {
+    padding-block: 8px;
+  }
+}

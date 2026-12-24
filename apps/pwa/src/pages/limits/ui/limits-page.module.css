@@ -11,3 +11,8 @@
     transform: rotate(1turn);
   }
 }
+@media (max-height: 39em) {
+  .limits {
+    gap: var(--mantine-spacing-xs);
+  }
+}

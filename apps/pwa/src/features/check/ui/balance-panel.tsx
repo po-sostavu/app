@@ -53,7 +53,7 @@ export function BalancePanel() {
   const { online } = useNetwork();
   return (
     <Paper className={styles.panel} component="section" aria-label="Осталось проверок">
-      <Stack gap={10} aria-live="polite">
+      <Stack gap="sm" aria-live="polite">
         {balance ? (
           <>
             <Counter count={balance.free} max={10} label="Бесплатные" />
@@ -64,7 +64,7 @@ export function BalancePanel() {
                 : (exhausted ? 'Проверки закончились. ' : '') +
                   'Бесплатные обновятся ' +
                   reset.format(new Date(balance.reset_at)) +
-                  ' в 00:00 по Москве.'}
+                  '.'}
             </Text>
           </>
         ) : !online ? (

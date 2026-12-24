@@ -102,6 +102,7 @@ export function PhotoPicker({ photo, onChange, onPreparing }: Props) {
   return (
     <Stack
       gap={photo ? 'sm' : 'md'}
+      className={styles.picker}
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => {
         e.preventDefault();

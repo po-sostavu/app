@@ -116,18 +116,21 @@ function Navigation({ filled }: { filled: boolean }) {
 
 export function AppLayout() {
   useProfileSync();
-  const { data: profile } = useProfile();
+  const { data: profile, signedIn } = useProfile();
   const { pathname } = useLocation();
   const last = useRef(pathname);
   useLayoutEffect(() => {
-    const title = navigation.find((item) => item.to === pathname)?.label ?? 'Страница не найдена';
+    const title =
+      !signedIn && (pathname === '/profile' || pathname === '/limits')
+        ? 'Вход'
+        : (navigation.find((item) => item.to === pathname)?.label ?? 'Страница не найдена');
     document.title = title + ' — ПоСоставу';
     if (last.current !== pathname) {
       window.scrollTo(0, 0);
       document.getElementById('main-content')?.focus({ preventScroll: true });
       last.current = pathname;
     }
-  }, [pathname]);
+  }, [pathname, signedIn]);
   return (
     <AppShell
       offsetScrollbars={false}
@@ -152,24 +155,24 @@ export function AppLayout() {
               ПоСоставу
             </Text>
           </Anchor>
-          <div className={styles.desktop}>
-            <Navigation filled={!!profile} />
-          </div>
+          <div className={styles.desktop}>{signedIn && <Navigation filled={!!profile} />}</div>
           <Group wrap="nowrap" gap="xs" justify="flex-end">
             <ThemeMenu />
             <InstallAppButton />
           </Group>
         </div>
       </AppShell.Header>
-      <AppShell.Main id="main-content" tabIndex={-1}>
+      <AppShell.Main id="main-content" tabIndex={-1} data-guest={!signedIn || undefined}>
         <Stack className={styles.content} gap="lg">
           <PwaStatus />
           <Outlet />
         </Stack>
       </AppShell.Main>
-      <AppShell.Footer>
-        <Navigation filled={!!profile} />
-      </AppShell.Footer>
+      {signedIn && (
+        <AppShell.Footer>
+          <Navigation filled={!!profile} />
+        </AppShell.Footer>
+      )}
     </AppShell>
   );
 }
