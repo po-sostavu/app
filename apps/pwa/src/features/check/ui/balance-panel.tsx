@@ -9,9 +9,9 @@ function explain(error: Problem) {
   switch (error) {
     case 'cookie':
     case 'session_required':
-      return 'Чтобы видеть остаток, разрешите браузеру сохранять данные сайта.';
+      return 'Войдите снова, чтобы увидеть остаток проверок.';
     case 'unsupported':
-      return 'Сервис пока не поддерживает учёт проверок.';
+      return 'Остаток временно недоступен. Попробуйте позже.';
     case 'timeout':
       return 'Ответ не пришёл вовремя. Обновите остаток.';
     default:
@@ -57,7 +57,7 @@ export function BalancePanel() {
         {balance ? (
           <>
             <Counter count={balance.free} max={10} label="Бесплатные" />
-            <Counter count={balance.paid} label="Оплаченные" />
+            <Counter count={balance.paid} label="Купленные" />
             <Text c="dimmed" size="sm">
               {!online
                 ? 'Остаток на момент отключения от сети.'

@@ -17,10 +17,9 @@ import {
 import { useNetwork } from '@mantine/hooks';
 import {
   IconArrowsVertical,
-  IconBrandVk,
-  IconBrandYandex,
   IconCheck,
   IconFold,
+  IconLogout,
   IconScan,
   IconShare,
   IconTrash,
@@ -28,6 +27,7 @@ import {
 import { Link, useLocation, useNavigate } from 'react-router';
 
 import { useCheck } from '@/features/check';
+import { LoginOptions, ProviderIcon } from '@/features/login';
 
 import {
   ProfileConflict,
@@ -53,6 +53,12 @@ function currentValues(profile: Profile | null): Draft {
 }
 
 export function ProfilePage() {
+  const account = useProfile();
+  // Clear drafts, links and open dialogs on sign-out, including in another tab.
+  return <ProfileEditor key={account.provider} accountState={account} />;
+}
+
+function ProfileEditor({ accountState }: { accountState: ReturnType<typeof useProfile> }) {
   const {
     data: profile,
     isPending,
@@ -63,18 +69,20 @@ export function ProfilePage() {
     legacy,
     update,
     revision,
-  } = useProfile();
-  const { canReassess, reassess, forget, photo } = useCheck();
+  } = accountState;
+  const { canReassess, reassess, forget, photo, busy: checking, allowance } = useCheck();
   const from = useLocation().state?.from;
   const login = useRef<HTMLButtonElement>(null);
   const { online } = useNetwork();
   const navigate = useNavigate();
   const [draft, setDraft] = useState<Draft | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState('');
+  const busy = !!pending;
   const [confirming, setConfirming] = useState(false);
   const [failure, setFailure] = useState('');
   const [notice, setNotice] = useState('');
   const [share, setShare] = useState<Share | null>(null);
+  const [sharing, setSharing] = useState(false);
   const preferences = useRef<HTMLTextAreaElement>(null);
   const [expanded, setExpanded] = useState(false);
   const [checked, setChecked] = useState(false);
@@ -83,7 +91,7 @@ export function ProfilePage() {
   if (profile === undefined) {
     return (
       <Alert title="Не удалось открыть профиль" color="orange">
-        Проверьте подключение к сети и разрешите браузеру сохранять cookie.
+        Проверьте подключение к интернету.
         <Button display="block" mt="md" onClick={() => void refetch()}>
           Повторить
         </Button>
@@ -91,6 +99,8 @@ export function ProfilePage() {
     );
   }
 
+  const signedIn = provider === 'vk' || provider === 'yandex';
+  const signedOut = !signedIn && !!revision && !profile;
   const values = draft ?? currentValues(profile);
   const length = [...values.preferences].length;
   const stale = values.revision !== (profile?.revision ?? null);
@@ -112,24 +122,24 @@ export function ProfilePage() {
     setDraft(null);
     setChecked(false);
     setNotice(text);
-    if (cleanupFailed)
-      setFailure(
-        'Настройки на сервере сохранены. Не удалось убрать прежнюю запись с этого устройства.',
-      );
+    if (cleanupFailed) setFailure('Не удалось удалить старую копию профиля с устройства.');
   }
-  async function account(action: DemoProvider | 'share' | 'import', token = '') {
-    if (busy || stale) throw new Error('Сначала загрузите текущую версию профиля.');
-    setBusy(true);
+  async function account(action: DemoProvider | 'share' | 'import' | 'logout', token = '') {
+    if (busy || (stale && action !== 'logout')) throw new Error('Сначала обновите профиль.');
+    setPending(action);
     setFailure('');
     setNotice('');
     try {
-      if (action === 'share') {
+      if (action === 'logout') {
+        await update({ action });
+      } else if (action === 'share') {
         const result = await update({ action });
         if (!result.token || !result.expires) throw new Error();
         setShare({
           url: location.origin + '/profile#transfer=' + result.token,
           expires: result.expires,
         });
+        setSharing(true);
       } else if (action === 'import') {
         const result = await update({ action, token });
         showSuccess('Настройки перенесены', result.cleanupFailed);
@@ -145,13 +155,8 @@ export function ProfilePage() {
           provider: action,
           value: include ? values : undefined,
         });
-        showSuccess('Вход выполнен', result.cleanupFailed);
-        if (!result.cleanupFailed) {
-          if (from === 'limits') void navigate('/limits', { replace: true });
-          else if (result.state.profile && (from === 'analysis' || photo))
-            void navigate('/', { replace: from === 'analysis' });
-          else if (!result.state.profile) preferences.current?.focus();
-        }
+        if (!result.cleanupFailed && result.state.profile && from === 'analysis' && photo)
+          void navigate('/', { replace: true });
       }
     } catch (e) {
       if (e instanceof ProfileConflict) {
@@ -163,11 +168,13 @@ export function ProfilePage() {
           ? 'Ссылка недоступна. Попросите владельца создать новую.'
           : e instanceof ProfileConflict
             ? 'Профиль изменился. Загрузите текущую версию.'
-            : 'Не удалось выполнить действие. Проверьте подключение и повторите попытку.';
+            : action === 'logout'
+              ? 'Не удалось выйти. Попробуйте ещё раз.'
+              : 'Проверьте подключение к интернету и попробуйте ещё раз.';
       if (action === 'import') throw new Error(message, { cause: e });
       setFailure(message);
     } finally {
-      setBusy(false);
+      setPending('');
     }
   }
 
@@ -180,11 +187,11 @@ export function ProfilePage() {
     }
     setFailure('');
     setNotice('');
-    setBusy(true);
+    setPending(remove ? 'delete' : 'save');
     try {
       const result = await changeProfile(values.revision, remove ? null : values);
       const stored = result.state.profile;
-      if (remove) forget();
+      if (remove && !signedIn) forget();
       if (stored && online && updateResult) {
         reassess(stored.revision);
         void navigate('/');
@@ -206,7 +213,7 @@ export function ProfilePage() {
       }
     } finally {
       setConfirming(false);
-      setBusy(false);
+      setPending('');
     }
   }
 
@@ -215,72 +222,42 @@ export function ProfilePage() {
     void save(false);
   }
 
-  return (
-    <Stack className={styles.profile} gap="md">
-      <Group justify="space-between" gap="xs">
-        <Title order={1} className={styles.title}>
-          Мой профиль
-        </Title>
-        {(profile || revision) && (
-          <ActionIcon
-            size={44}
-            variant="subtle"
-            color="red"
-            aria-label="Удалить профиль"
-            title="Удалить профиль"
-            disabled={busy || stale}
-            onClick={() => {
-              setDraft(values);
-              setConfirming(true);
-            }}
-          >
-            <IconTrash size={20} aria-hidden="true" />
-          </ActionIcon>
-        )}
-      </Group>
+  const header = (
+    <>
+      <Title order={1} className={styles.title}>
+        Мой профиль
+      </Title>
       <Paper p="md" radius="lg">
         <Stack gap="sm">
-          {provider === 'guest' ? (
-            <>
-              <Text fw={700}>Вход в профиль</Text>
-              <Text size="sm" c="dimmed">
-                Для проверки состава выберите способ входа. Доступ к аккаунтам не запрашиваем.
-              </Text>
-              <Group grow wrap="nowrap" gap="sm">
-                <Button
-                  px="xs"
-                  variant="light"
-                  ref={login}
-                  leftSection={<IconBrandVk size={21} />}
-                  disabled={busy || stale || !online}
-                  onClick={() => void account('vk')}
-                >
-                  VK
-                </Button>
-                <Button
-                  px="xs"
-                  variant="light"
-                  leftSection={<IconBrandYandex size={21} />}
-                  disabled={busy || stale || !online}
-                  onClick={() => void account('yandex')}
-                >
-                  Яндекс
-                </Button>
+          {signedIn ? (
+            <Group justify="space-between" gap="xs" wrap="nowrap">
+              <Group gap="sm" wrap="nowrap">
+                <ProviderIcon provider={provider} />
+                <Text fw={700}>{provider === 'vk' ? 'VK' : 'Яндекс'}</Text>
               </Group>
-            </>
-          ) : (
-            <Group gap="xs">
-              {provider === 'vk' ? <IconBrandVk size={22} /> : <IconBrandYandex size={22} />}
-              <Text fw={700}>Способ входа — {provider === 'vk' ? 'VK' : 'Яндекс'}</Text>
+              <Button
+                variant="subtle"
+                leftSection={<IconLogout size={19} aria-hidden="true" />}
+                loading={pending === 'logout'}
+                disabled={busy || checking || allowance.claiming || !online}
+                onClick={() => void account('logout')}
+              >
+                Выйти
+              </Button>
             </Group>
+          ) : (
+            <>
+              <Text fw={700}>Войти в профиль</Text>
+              <LoginOptions
+                firstButton={login}
+                disabled={busy || stale || !online}
+                onLogin={(method) => void account(method)}
+              />
+            </>
           )}
-          <Text size="sm" c="dimmed">
-            Настройки доступны в этом браузере, пока действует сессия.
-          </Text>
           {legacy && (
-            <Alert color="eco" title="На устройстве есть профиль">
-              При сохранении или входе перенесём ваши настройки на сервер и удалим копию с
-              устройства.
+            <Alert color="eco">
+              Войдите или сохраните профиль, чтобы перенести ваши настройки.
             </Alert>
           )}
           {profile && !legacy && (
@@ -300,12 +277,35 @@ export function ProfilePage() {
           )}
         </Stack>
       </Paper>
+      {failure && (
+        <Alert color="red" role="alert">
+          {failure}
+        </Alert>
+      )}
+    </>
+  );
+
+  if (signedOut)
+    return (
+      <Stack className={styles.profile} gap="md">
+        {header}
+      </Stack>
+    );
+
+  return (
+    <Stack className={styles.profile} gap="md">
+      {header}
       <ImportDialog
         replace={!!profile || !!draft}
         busy={busy}
         apply={(token) => account('import', token)}
       />
-      <ShareDialog share={share} close={() => setShare(null)} />
+      <ShareDialog
+        share={share}
+        opened={sharing}
+        close={() => setSharing(false)}
+        clear={() => setShare(null)}
+      />
       <Paper component="form" onSubmit={submit} className={styles.card}>
         <Stack gap="md">
           <div className={styles.preferences}>
@@ -360,7 +360,7 @@ export function ProfilePage() {
           <fieldset className={styles.fieldset} disabled={busy} aria-describedby="price-help">
             <legend className={styles.label}>Ценовые категории</legend>
             <Text id="price-help" size="sm" c="dimmed" className={styles.description}>
-              Можно выбрать несколько категорий. Сравниваем цены за 100 мл.
+              Сравниваем цены за 100 мл. Выберите одну или несколько категорий.
             </Text>
             <Group justify="space-between" gap="xs" mb="xs" wrap="nowrap">
               <Text size="sm" fw={600} aria-live="polite">
@@ -431,11 +431,6 @@ export function ProfilePage() {
               </Button>
             </Alert>
           )}
-          {failure && (
-            <Alert color="red" role="alert">
-              {failure}
-            </Alert>
-          )}
           <Stack gap="sm" aria-live="polite">
             {notice && (
               <Group gap="sm" role="status">
@@ -474,7 +469,7 @@ export function ProfilePage() {
               <Button
                 type="submit"
                 disabled={stale || busy || !online}
-                loading={busy && !confirming}
+                loading={pending === 'save'}
               >
                 {online && updateResult
                   ? 'Сохранить и пересчитать'
@@ -488,6 +483,20 @@ export function ProfilePage() {
           </Stack>
         </Stack>
       </Paper>
+      {(profile || revision) && (
+        <Button
+          variant="subtle"
+          color="red"
+          leftSection={<IconTrash size={19} aria-hidden="true" />}
+          disabled={busy || stale || checking || allowance.claiming || (!legacy && !online)}
+          onClick={() => {
+            setDraft(values);
+            setConfirming(true);
+          }}
+        >
+          Удалить профиль
+        </Button>
+      )}
       <Modal
         opened={confirming}
         onClose={() => !busy && setConfirming(false)}
@@ -499,10 +508,8 @@ export function ProfilePage() {
         <Stack>
           <Text>
             {stale
-              ? 'В другой вкладке профиль изменился. Закройте окно и проверьте новую версию.'
-              : legacy
-                ? 'Настройки исчезнут с этого устройства. Остаток проверок сохранится.'
-                : 'Удалим профиль с сервера. Ссылка перестанет действовать. Остаток проверок сохранится.'}
+              ? 'Профиль изменился. Проверьте его перед удалением.'
+              : 'Восстановить профиль не получится.'}
           </Text>
           <Button
             variant="default"

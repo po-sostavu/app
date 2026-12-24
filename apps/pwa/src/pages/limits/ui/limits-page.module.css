@@ -3,3 +3,11 @@
   font-weight: 760;
   letter-spacing: -0.04em;
 }
+.spinning {
+  animation: refresh 600ms linear infinite;
+}
+@keyframes refresh {
+  to {
+    transform: rotate(1turn);
+  }
+}

@@ -8,16 +8,31 @@ import type { LabelPhoto } from '@/features/check';
 import { capturePhoto } from '../model/prepare';
 import styles from './photo-picker.module.css';
 
-export function Camera({
-  onClose,
-  onPhoto,
-}: {
+type Props = {
+  opened: boolean;
   onClose: () => void;
   onPhoto: (p: Promise<LabelPhoto>) => void;
-}) {
+};
+
+export function Camera(props: Props) {
+  return (
+    <Modal
+      opened={props.opened}
+      title="Снимите состав целиком"
+      onClose={props.onClose}
+      centered
+      closeButtonProps={{ 'aria-label': 'Закрыть камеру' }}
+    >
+      <CameraPreview {...props} />
+    </Modal>
+  );
+}
+
+function CameraPreview({ opened, onClose, onPhoto }: Props) {
   const ref = useRef<HTMLVideoElement>(null);
   const [state, setState] = useState<'asking' | 'ready' | 'failed'>('asking');
   useEffect(() => {
+    if (!opened) return;
     let stopped = false;
     let stream: MediaStream | undefined;
     const stop = () => stream?.getTracks().forEach((track) => track.stop());
@@ -56,43 +71,41 @@ export function Camera({
       clearTimeout(timer);
       stop();
     };
-  }, []);
+  }, [opened]);
 
   return (
-    <Modal opened title="Снимите состав целиком" onClose={onClose} centered>
-      <Stack>
-        {state === 'asking' && <Text role="status">Ждём доступа к камере…</Text>}
-        {state === 'failed' ? (
-          <Alert color="orange" title="Камера недоступна">
-            Закройте это окно и выберите готовый снимок из файлов.
-          </Alert>
-        ) : (
-          <>
-            <video
-              ref={ref}
-              muted
-              playsInline
-              className={styles.camera}
-              aria-label="Изображение с камеры"
-            />
-            <Button
-              disabled={state !== 'ready'}
-              leftSection={<IconCamera size={20} />}
-              onClick={() => {
-                const video = ref.current;
-                if (!video || !video.videoWidth) return;
-                onPhoto(capturePhoto(video));
-                onClose();
-              }}
-            >
-              Снять
-            </Button>
-          </>
-        )}
-        <Button variant="default" onClick={onClose}>
-          Отмена
-        </Button>
-      </Stack>
-    </Modal>
+    <Stack>
+      {state === 'asking' && <Text role="status">Ждём доступа к камере…</Text>}
+      {state === 'failed' ? (
+        <Alert color="orange" title="Камера недоступна">
+          Закройте это окно и выберите готовый снимок из файлов.
+        </Alert>
+      ) : (
+        <>
+          <video
+            ref={ref}
+            muted
+            playsInline
+            className={styles.camera}
+            aria-label="Изображение с камеры"
+          />
+          <Button
+            disabled={!opened || state !== 'ready'}
+            leftSection={<IconCamera size={20} />}
+            onClick={() => {
+              const video = ref.current;
+              if (!video || !video.videoWidth) return;
+              onPhoto(capturePhoto(video));
+              onClose();
+            }}
+          >
+            Снять
+          </Button>
+        </>
+      )}
+      <Button variant="default" onClick={onClose}>
+        Отмена
+      </Button>
+    </Stack>
   );
 }
