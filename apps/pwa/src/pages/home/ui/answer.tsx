@@ -142,7 +142,7 @@ export function Answer({
   const showLimitation = result.verdict === 'unclear' || !result.reasons.length;
   const limits = showLimitation ? result.limitations.slice(1) : result.limitations;
   useEffect(() => {
-    window.scrollTo(0, 0);
+    document.getElementById('main-content')?.scrollTo(0, 0);
     heading.current?.focus({ preventScroll: true });
   }, []);
   return (
@@ -170,7 +170,7 @@ export function Answer({
         variant="default"
         onClick={() => {
           reset();
-          window.scrollTo(0, 0);
+          document.getElementById('main-content')?.scrollTo(0, 0);
           document.getElementById('main-content')?.focus({ preventScroll: true });
         }}
         leftSection={<IconScan size={20} aria-hidden="true" />}

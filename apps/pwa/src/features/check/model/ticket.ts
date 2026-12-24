@@ -1,17 +1,24 @@
 import { object } from './contract';
 
-export type Ticket = Readonly<{
-  key: string;
-  revision: string;
-  started: number;
-  accepted: boolean;
-  source?: string;
-}>;
-const lifetime = 24 * 60 * 60 * 1000;
+export type CheckRef = Readonly<{ key: string; started: number }>;
+
+export type Ticket = CheckRef &
+  Readonly<{
+    revision: string;
+    accepted: boolean;
+    source?: string;
+    original?: CheckRef;
+  }>;
+export const lifetime = 24 * 60 * 60 * 1000;
 export const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 
 export function expired(ticket: Pick<Ticket, 'started'>, now = Date.now()) {
   return ticket.started > now || now - ticket.started >= lifetime;
+}
+
+export function originalRef(ticket: Ticket): CheckRef | undefined {
+  if (ticket.source) return ticket.original;
+  return { key: ticket.key, started: ticket.started };
 }
 
 export function parseTicket(raw: string | null, now = Date.now()): Ticket | null {
@@ -31,7 +38,20 @@ export function parseTicket(raw: string | null, now = Date.now()): Ticket | null
       typeof v.accepted !== 'boolean'
     )
       return null;
+    const ref = v.original;
+    const original =
+      v.source &&
+      object(ref) &&
+      typeof ref.key === 'string' &&
+      uuid.test(ref.key) &&
+      typeof ref.started === 'number' &&
+      Number.isSafeInteger(ref.started) &&
+      ref.started <= v.started &&
+      !expired({ started: ref.started }, now)
+        ? { key: ref.key, started: ref.started }
+        : undefined;
     const ticket = {
+      ...(original ? { original } : {}),
       ...(typeof v.source === 'string' ? { source: v.source } : {}),
       key: v.key,
       revision: v.revision,
@@ -49,6 +69,10 @@ export function saveTicket(ticket: Ticket | null) {
   return JSON.stringify({
     key: ticket.key,
     source: ticket.source,
+    original:
+      ticket.source && ticket.original
+        ? { key: ticket.original.key, started: ticket.original.started }
+        : undefined,
     revision: ticket.revision,
     started: ticket.started,
     accepted: ticket.accepted,

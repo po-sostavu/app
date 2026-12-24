@@ -46,9 +46,9 @@
 }
 .original img {
   flex: none;
-  width: clamp(48px, 13vw, 64px);
-  height: 46px;
-  object-fit: cover;
+  width: clamp(72px, 24vw, 112px);
+  height: 80px;
+  object-fit: contain;
   border-radius: 10px;
   border: 1px solid var(--mantine-color-default-border);
   background: white;

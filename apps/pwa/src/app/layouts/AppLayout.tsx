@@ -126,8 +126,9 @@ export function AppLayout() {
         : (navigation.find((item) => item.to === pathname)?.label ?? 'Страница не найдена');
     document.title = title + ' — ПоСоставу';
     if (last.current !== pathname) {
-      window.scrollTo(0, 0);
-      document.getElementById('main-content')?.focus({ preventScroll: true });
+      const main = document.getElementById('main-content');
+      main?.scrollTo(0, 0);
+      main?.focus({ preventScroll: true });
       last.current = pathname;
     }
   }, [pathname, signedIn]);
@@ -155,24 +156,24 @@ export function AppLayout() {
               ПоСоставу
             </Text>
           </Anchor>
-          <div className={styles.desktop}>{signedIn && <Navigation filled={!!profile} />}</div>
+          <div className={styles.desktop}>
+            <Navigation filled={signedIn && !!profile} />
+          </div>
           <Group wrap="nowrap" gap="xs" justify="flex-end">
             <ThemeMenu />
             <InstallAppButton />
           </Group>
         </div>
       </AppShell.Header>
-      <AppShell.Main id="main-content" tabIndex={-1} data-guest={!signedIn || undefined}>
+      <AppShell.Main id="main-content" tabIndex={-1}>
         <Stack className={styles.content} gap="lg">
           <PwaStatus />
           <Outlet />
         </Stack>
       </AppShell.Main>
-      {signedIn && (
-        <AppShell.Footer>
-          <Navigation filled={!!profile} />
-        </AppShell.Footer>
-      )}
+      <AppShell.Footer>
+        <Navigation filled={signedIn && !!profile} />
+      </AppShell.Footer>
     </AppShell>
   );
 }

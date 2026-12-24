@@ -5,17 +5,24 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { accessProfile, useProfile } from '@/entities/profile';
 
 import { record } from '@/shared/analytics';
-import type { ImageRegion, ImageSize } from '@/shared/image';
+import type { ImageRegion } from '@/shared/image';
 
 import { Failure, codeOf } from '../api/client';
 import { api, ensureGuest } from '../api/runtime';
 import { collect, transmit } from './operation';
+import type { LabelFrame } from './original';
+import {
+  clearOriginals,
+  pruneOriginals,
+  readOriginal,
+  removeOriginal,
+  storeOriginal,
+} from './original-store';
 import { keepTicket, restoreTicket } from './session';
-import { expired } from './ticket';
+import { expired, lifetime, originalRef } from './ticket';
 import type { Ticket } from './ticket';
 import { balanceKey, refreshBalance, useAllowance } from './use-allowance';
 
-export type LabelFrame = ImageSize & Readonly<{ blob: Blob }>;
 export type LabelPhoto = Readonly<{ original: LabelFrame; upload: LabelFrame; crop?: ImageRegion }>;
 type Attempt = { ticket: Ticket; repeat: boolean; signal: AbortSignal };
 
@@ -37,10 +44,14 @@ export function useOperation() {
   const [photo, setPhoto] = useState<LabelPhoto | null>(null);
   const [original, setOriginal] = useState<LabelFrame | null>(null);
   const [ticket, setTicket] = useState(restoreTicket);
+  const frame = ticket && originalRef(ticket);
+  const frameKey = frame?.key;
+  const frameStarted = frame?.started;
   const active = useRef<AbortController | null>(null);
   const remember = useCallback((value: Ticket | null) => {
-    keepTicket(value);
+    const persisted = keepTicket(value);
     setTicket(value);
+    return persisted;
   }, []);
   const post = useMutation({
     networkMode: 'always',
@@ -59,7 +70,8 @@ export function useOperation() {
       const current = await accessProfile(signal);
       if (!current || current.revision !== next.revision) throw new Failure('changed');
       if (signal.aborted) throw new Failure('cancelled');
-      remember(next);
+      const persisted = remember(next);
+      if (persisted && !next.source && photo) storeOriginal(next, photo.original, signal);
       const values = { preferences: current.preferences, budget: current.budget };
       if (!repeat && !next.source) record({ kind: 'photo_submitted' });
       const result = await transmit(next, repeat, signal, api, (key) => {
@@ -110,14 +122,20 @@ export function useOperation() {
     resetPost();
     setPhoto(null);
     setOriginal(null);
+    if (frameKey) removeOriginal(frameKey);
     remember(null);
     client.removeQueries({ queryKey: ['check'] });
-  }, [client, remember, resetPost]);
+  }, [client, remember, resetPost, frameKey]);
 
   const allowance = useAllowance(() => {
+    clearOriginals();
     if (ticket) forget();
   });
   const clearAllowance = allowance.clear;
+  useEffect(() => pruneOriginals(), []);
+  useEffect(() => {
+    if (provider === 'guest') clearOriginals();
+  }, [provider]);
   useEffect(() => {
     const previous = lastIdentity.current;
     lastIdentity.current = provider;
@@ -133,13 +151,23 @@ export function useOperation() {
     if (!ticket) return;
     const timeout = setTimeout(
       () => {
-        setOriginal(null);
         void client.invalidateQueries({ queryKey: resultKey(ticket.key) });
       },
-      Math.max(0, ticket.started + 86400000 - Date.now()),
+      Math.max(0, ticket.started + lifetime - Date.now()),
     );
     return () => clearTimeout(timeout);
   }, [ticket, client]);
+  useEffect(() => {
+    if (!frameKey || frameStarted === undefined) return;
+    const timeout = setTimeout(
+      () => {
+        removeOriginal(frameKey);
+        setOriginal(null);
+      },
+      Math.max(0, frameStarted + lifetime - Date.now()),
+    );
+    return () => clearTimeout(timeout);
+  }, [frameKey, frameStarted]);
   useEffect(() => () => active.current?.abort(), []);
   useEffect(() => {
     if (profile === null) {
@@ -165,6 +193,17 @@ export function useOperation() {
   const outdated = Boolean(ticket && profile && profile.revision !== ticket.revision);
   const valid = signedIn && !!ticket && !expired(ticket) && !!profile;
   const result = valid && !outdated && !code ? status.data : undefined;
+  // Only restore after the API has confirmed access to this result.
+  useEffect(() => {
+    if (!result || original || !frameKey || frameStarted === undefined) return;
+    let current = true;
+    void readOriginal({ key: frameKey, started: frameStarted }).then((saved) => {
+      if (current && saved) setOriginal(saved);
+    });
+    return () => {
+      current = false;
+    };
+  }, [result, original, frameKey, frameStarted]);
   const source = valid ? (status.data ? ticket.key : ticket.source) : undefined;
 
   function choose(value: LabelPhoto | null) {
@@ -191,6 +230,7 @@ export function useOperation() {
           started: Date.now(),
           accepted: false,
           source: from,
+          original: from && ticket ? originalRef(ticket) : undefined,
         };
     if (!next || next.revision !== revision) return;
     const controller = new AbortController();
@@ -220,7 +260,7 @@ export function useOperation() {
 
   return {
     photo,
-    original: result ? original : null,
+    original: result && frame && !expired(frame) ? original : null,
     choose,
     ticket,
     result,
