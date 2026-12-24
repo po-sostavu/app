@@ -1,7 +1,7 @@
 openapi: 3.1.1
 info:
   title: ПоСоставу API
-  version: 1.4.0
+  version: 1.5.0
   description: |
     Гостевой режим ПоСоставу. Продуктовые методы доступны в Go по /v1 и через шлюз по /api/v1.
     Изменяющие запросы выполняются из того же источника с X-PoSostavu. Защищённая cookie выдаётся сервером.
@@ -96,6 +96,71 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/profile:
+    parameters:
+      - $ref: '#/components/parameters/AppRequest'
+    get:
+      operationId: readProfile
+      tags: [Guest]
+      summary: Получить настройки текущей сессии
+      security: [{ GuestSession: [] }]
+      responses:
+        '200':
+          $ref: '#/components/responses/Profile'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: changeProfile
+      tags: [Guest]
+      summary: Изменить свой профиль или передать копию настроек
+      description: |
+        login создаёт профиль для демовхода или меняет метку текущего профиля. Пароли не принимаются.
+        save сохраняет настройки, delete удаляет профиль. Обе команды отменяют действующую ссылку.
+        share возвращает одноразовый токен на 15 минут и заменяет предыдущую ссылку.
+        import погашает токен и копирует только настройки в текущую сессию.
+        Ревизия берётся из GET. Для первого создания передаётся пустая строка.
+        Повтор с тем же ключом в течение 24 часов не повторяет запись. Новая ревизия даёт 409,
+        погашенная, просроченная, собственная или отозванная ссылка даёт 410.
+      security: [{ GuestSession: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [action]
+              properties:
+                action: {type: string, enum: [login, save, delete, share, import]}
+                revision: {type: string, description: UUID v4 либо пустая строка}
+                provider: {type: string, enum: [vk, yandex]}
+                settings:
+                  type: object
+                  additionalProperties: false
+                  required: [preferences, price_categories]
+                  properties:
+                    preferences:
+                      $ref: '#/components/schemas/Preferences'
+                    price_categories:
+                      $ref: '#/components/schemas/PriceCategories'
+                token:
+                  $ref: '#/components/schemas/TransferToken'
+              oneOf:
+                - properties: {action: {const: login}, token: false}
+                  required: [provider]
+                - properties: {action: {const: save}, token: false, provider: false}
+                  required: [settings]
+                - properties: {action: {enum: [delete, share]}, token: false, provider: false, settings: false}
+                  required: [revision]
+                - properties: {action: {const: import}, settings: false, provider: false}
+                  required: [token]
+      responses:
+        '200':
+          $ref: '#/components/responses/Profile'
         default:
           $ref: '#/components/responses/Error'
   /v1/limits:
@@ -399,6 +464,27 @@ components:
         type: string
         const: no-store
   responses:
+    Profile:
+      description: Состояние профиля. Пустая ревизия означает отсутствие записи, пустой текст возможен до заполнения. Токен и срок возвращает только share.
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestID'
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [revision, provider, preferences, price_categories]
+            properties:
+              revision: {type: string}
+              provider: {type: string, enum: [guest, vk, yandex]}
+              preferences: {type: string, maxLength: 500}
+              price_categories:
+                $ref: '#/components/schemas/PriceCategories'
+              token:
+                $ref: '#/components/schemas/TransferToken'
+              expires_at: {type: string, format: date-time}
     Processing:
       description: Работа принята, итог ещё не подтверждён
       headers:
@@ -457,8 +543,8 @@ components:
         Код ошибки, безопасное сообщение и идентификатор запроса.
         400 bad_request, invalid_profile или invalid_key, 401 session_required, 403 origin_denied,
         404 not_found или result_not_found, 405 method_not_allowed, 408 или 504 request_timeout,
-        409 key_conflict, operation_busy, in_progress, unknown_outcome, common_unavailable, limit_exhausted, balance_full или balance_remaining,
-        413 payload_too_large, 422 invalid_photo или unreadable_label, 429 capacity_full, 431 headers_too_large,
+        409 profile_changed, key_conflict, operation_busy, in_progress, unknown_outcome, common_unavailable, limit_exhausted, balance_full или balance_remaining,
+        410 share_unavailable, 413 payload_too_large, 422 invalid_photo или unreadable_label, 429 capacity_full, 431 headers_too_large,
         500 internal_error, 502 analysis_invalid, 503 provider_unavailable, processing_failed, dependency_unavailable или service_unavailable.
         Транспорт может закрыть соединение без JSON-ответа при нарушении протокола.
       headers:
@@ -471,6 +557,9 @@ components:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
   schemas:
+    TransferToken:
+      type: string
+      pattern: '^[A-Za-z0-9_-]{43}$'
     OperationKey:
       type: string
       pattern: '^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$'
@@ -669,6 +758,8 @@ components:
                 - balance_full
                 - invalid_pack
                 - invalid_profile
+                - profile_changed
+                - share_unavailable
                 - operation_busy
                 - in_progress
                 - unknown_outcome

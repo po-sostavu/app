@@ -4,6 +4,8 @@ import { useNetwork } from '@mantine/hooks';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { QueryClient } from '@tanstack/react-query';
 
+import { profileKey } from '@/entities/profile';
+
 import { record } from '@/shared/analytics';
 
 import { Failure, codeOf } from '../api/client';
@@ -66,11 +68,15 @@ export function useAllowance(onSessionLost: () => void) {
     queryKey: balanceKey,
     enabled: online,
     queryFn: async ({ signal }) => {
-      return ensureGuest(signal, () => {
+      let renewed = false;
+      const balance = await ensureGuest(signal, () => {
+        renewed = true;
         active.current?.abort();
         remember(null);
         onSessionLost();
       });
+      if (renewed) await client.resetQueries({ queryKey: profileKey });
+      return balance;
     },
     networkMode: 'always',
     retry: false,
