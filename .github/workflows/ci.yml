@@ -166,6 +166,27 @@ jobs:
         with:
           go-version-file: tools/delivery/go.mod
           cache: false
+      - name: Check optional OpenAI proxy
+        working-directory: infra/production/proxy
+        run: |
+          test -z "$(gofmt -l .)"
+          go vet ./...
+          go test -race ./...
+          CGO_ENABLED=0 go build -buildvcs=false -mod=readonly -trimpath -ldflags="-s -w" -o proxy .
+          docker build --network=none -t posostavu-awg:ci .
+          docker compose -p posostavu-proxy config --quiet
+          fixture="$(mktemp -d)"
+          cp ../compose.application.yaml "$fixture/compose.base.yaml"
+          cp compose.application.yaml compose.openai.yaml "$fixture/"
+          cp ../api.env.example "$fixture/api.env"
+          cp ../migrate.env.example "$fixture/migrate.env"
+          export API_IMAGE=api:ci PWA_IMAGE=pwa:ci MIGRATE_IMAGE=migrate:ci RELEASE_SHA="$GITHUB_SHA"
+          export DEPLOY_SECRETS="$fixture" ASSET_DIRECTORY="$fixture" DATABASE_NETWORK=db EDGE_NETWORK=edge
+          for color in blue green
+          do
+            export GATEWAY_ALIAS="posostavu-$color-gateway"
+            docker compose -p "posostavu-$color" -f "$fixture/compose.application.yaml" --profile tools config --quiet
+          done
       - name: Check delivery tools
         run: |
           test -z "$(gofmt -l tools/delivery)"

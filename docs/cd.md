@@ -48,9 +48,17 @@ Job deploy получает SSH-ключ только после одобрен�
 sudo install -d -o root -g root -m 0755 /opt/po-sostavu/deploy
 sudo install -d -o root -g root -m 0700 /opt/po-sostavu/secrets
 sudo install -o root -g root -m 0755 tools/delivery/bin/posostavu-deploy /usr/local/sbin/posostavu-deploy
-sudo install -o root -g root -m 0644 infra/production/compose.*.yaml infra/production/Caddyfile /opt/po-sostavu/deploy/
+sudo install -o root -g root -m 0644 infra/production/compose.database.yaml infra/production/Caddyfile /opt/po-sostavu/deploy/
 sudo install -o root -g root -m 0644 infra/postgres/init.sh /opt/po-sostavu/deploy/init.sh
 sudo install -o root -g root -m 0600 infra/production/config.example.json /opt/po-sostavu/deploy/config.json
+```
+
+Если на сервере используется [прокси OpenAI через AmneziaWG](../infra/production/proxy/README.md), установите три файла приложения по инструкции прокси. При обновлении сохраняйте имя `compose.base.yaml` для базовой конфигурации.
+
+Для установки без прокси достаточно одного файла приложения.
+
+```sh
+sudo install -o root -g root -m 0644 infra/production/compose.application.yaml /opt/po-sostavu/deploy/
 ```
 
 На VPS требуются Docker и Compose 2.30+ с `env_file.format: raw`. На обследованном сервере Compose 2.39.2. Обработчик собирается с CGO_ENABLED=0, компилятор Go и интерпретаторы на VPS ему не нужны.
