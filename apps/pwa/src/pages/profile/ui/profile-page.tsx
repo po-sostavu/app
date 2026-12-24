@@ -25,7 +25,7 @@ import {
   IconShare,
   IconTrash,
 } from '@tabler/icons-react';
-import { Link, useNavigate } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 
 import { useCheck } from '@/features/check';
 
@@ -64,7 +64,9 @@ export function ProfilePage() {
     update,
     revision,
   } = useProfile();
-  const { canReassess, reassess, forget } = useCheck();
+  const { canReassess, reassess, forget, photo } = useCheck();
+  const from = useLocation().state?.from;
+  const login = useRef<HTMLButtonElement>(null);
   const { online } = useNetwork();
   const navigate = useNavigate();
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -143,7 +145,13 @@ export function ProfilePage() {
           provider: action,
           value: include ? values : undefined,
         });
-        showSuccess('Демовход выполнен', result.cleanupFailed);
+        showSuccess('Вход выполнен', result.cleanupFailed);
+        if (!result.cleanupFailed) {
+          if (from === 'limits') void navigate('/limits', { replace: true });
+          else if (result.state.profile && (from === 'analysis' || photo))
+            void navigate('/', { replace: from === 'analysis' });
+          else if (!result.state.profile) preferences.current?.focus();
+        }
       }
     } catch (e) {
       if (e instanceof ProfileConflict) {
@@ -183,6 +191,8 @@ export function ProfilePage() {
         return;
       }
       showSuccess(remove ? 'Профиль удалён' : 'Профиль сохранён', result.cleanupFailed);
+      if (stored && provider !== 'guest' && from === 'analysis' && photo && !result.cleanupFailed)
+        void navigate('/', { replace: true });
     } catch (reason) {
       if (reason instanceof ProfileConflict) {
         setDraft(values);
@@ -232,15 +242,15 @@ export function ProfilePage() {
         <Stack gap="sm">
           {provider === 'guest' ? (
             <>
-              <Text fw={700}>Демовход</Text>
+              <Text fw={700}>Вход в профиль</Text>
               <Text size="sm" c="dimmed">
-                Можно остаться гостем. В деморежиме не нужны логин и пароль. Мы не подключаемся к
-                соцсетям.
+                Для проверки состава выберите способ входа. Доступ к аккаунтам не запрашиваем.
               </Text>
               <Group grow wrap="nowrap" gap="sm">
                 <Button
                   px="xs"
                   variant="light"
+                  ref={login}
                   leftSection={<IconBrandVk size={21} />}
                   disabled={busy || stale || !online}
                   onClick={() => void account('vk')}
@@ -261,15 +271,15 @@ export function ProfilePage() {
           ) : (
             <Group gap="xs">
               {provider === 'vk' ? <IconBrandVk size={22} /> : <IconBrandYandex size={22} />}
-              <Text fw={700}>{provider === 'vk' ? 'VK' : 'Яндекс'} · Демовход</Text>
+              <Text fw={700}>Способ входа — {provider === 'vk' ? 'VK' : 'Яндекс'}</Text>
             </Group>
           )}
           <Text size="sm" c="dimmed">
-            Профиль хранится на сервере и доступен в этом браузере, пока действует сессия.
+            Настройки доступны в этом браузере, пока действует сессия.
           </Text>
           {legacy && (
             <Alert color="eco" title="На устройстве есть профиль">
-              При сохранении или демовходе перенесём ваши настройки на сервер и удалим копию с
+              При сохранении или входе перенесём ваши настройки на сервер и удалим копию с
               устройства.
             </Alert>
           )}
@@ -350,8 +360,32 @@ export function ProfilePage() {
           <fieldset className={styles.fieldset} disabled={busy} aria-describedby="price-help">
             <legend className={styles.label}>Ценовые категории</legend>
             <Text id="price-help" size="sm" c="dimmed" className={styles.description}>
-              Сравниваем цены за 100 мл. Без отметок учтём все категории.
+              Можно выбрать несколько категорий. Сравниваем цены за 100 мл.
             </Text>
+            <Group justify="space-between" gap="xs" mb="xs" wrap="nowrap">
+              <Text size="sm" fw={600} aria-live="polite">
+                {values.budget.length === budgetOptions.length
+                  ? 'Выбраны все категории'
+                  : values.budget.length
+                    ? `Выбрано ${values.budget.length} из ${budgetOptions.length}`
+                    : 'При сохранении выберем все категории'}
+              </Text>
+              <Button
+                type="button"
+                size="compact-sm"
+                mih={44}
+                px="xs"
+                variant="subtle"
+                style={{ flexShrink: 0 }}
+                onClick={() =>
+                  edit({
+                    budget: values.budget.length === budgetOptions.length ? [] : budgetOptions,
+                  })
+                }
+              >
+                {values.budget.length === budgetOptions.length ? 'Снять все' : 'Выбрать все'}
+              </Button>
+            </Group>
             <div className={styles.choices}>
               {budgetOptions.map((option) => (
                 <label key={option} className={styles.option}>
@@ -417,13 +451,25 @@ export function ProfilePage() {
               </Text>
             )}
             {profile && !legacy && !changed && !stale ? (
-              <Button
-                component={Link}
-                to="/"
-                leftSection={<IconScan size={20} aria-hidden="true" />}
-              >
-                К анализу состава
-              </Button>
+              provider === 'guest' ? (
+                <Button
+                  type="button"
+                  onClick={() => {
+                    login.current?.focus();
+                    login.current?.scrollIntoView({ block: 'center' });
+                  }}
+                >
+                  Выбрать способ входа
+                </Button>
+              ) : (
+                <Button
+                  component={Link}
+                  to="/"
+                  leftSection={<IconScan size={20} aria-hidden="true" />}
+                >
+                  К анализу состава
+                </Button>
+              )
             ) : (
               <Button
                 type="submit"
@@ -456,7 +502,7 @@ export function ProfilePage() {
               ? 'В другой вкладке профиль изменился. Закройте окно и проверьте новую версию.'
               : legacy
                 ? 'Настройки исчезнут с этого устройства. Остаток проверок сохранится.'
-                : 'Удалим настройки и данные демовхода с сервера. Ссылка перестанет действовать. Остаток проверок сохранится.'}
+                : 'Удалим профиль с сервера. Ссылка перестанет действовать. Остаток проверок сохранится.'}
           </Text>
           <Button
             variant="default"

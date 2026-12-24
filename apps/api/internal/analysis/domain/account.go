@@ -7,6 +7,7 @@ type Problem string
 func (p Problem) Error() string { return string(p) }
 
 const (
+	LoginRequired       Problem = "login_required"
 	KeyConflict         Problem = "key_conflict"
 	Busy                Problem = "operation_busy"
 	Uncertain           Problem = "unknown_outcome"
@@ -85,6 +86,9 @@ func (a Account) replay(kind Kind, fingerprint [32]byte) (Posting, error) {
 }
 
 func (a Account) Reserve(kind Kind, fingerprint [32]byte) (Posting, error) {
+	if a.balance.Guest {
+		return Posting{}, LoginRequired
+	}
 	if kind != Check && kind != Recalculate {
 		return Posting{}, KeyConflict
 	}
@@ -127,6 +131,9 @@ func (a Account) Settle(permit Operation, failure Problem) (Posting, error) {
 }
 
 func (a Account) Buy(offer Pack, fingerprint [32]byte, mode PurchaseMode) (Posting, error) {
+	if a.balance.Guest {
+		return Posting{}, LoginRequired
+	}
 	if a.exists {
 		posted, err := a.replay(Activate, fingerprint)
 		if err != nil || posted.Operation.State != Completed {

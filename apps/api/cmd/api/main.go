@@ -80,7 +80,7 @@ func run() int {
 	catalog := query.Catalog{Source: catalogdb.Catalog{DB: db}}
 	personal := command.Personal{Shared: shared, Catalog: catalog, Model: client}
 	jobs := command.NewJobs(ledger, client, personal, ledgerdb.Capacity{DB: db, Timeout: cfg.Database.QueryTimeout})
-	analysishttp.RegisterChecks(app, jobs)
+	analysishttp.RegisterChecks(app, jobs, ledger)
 	defer func() {
 		if err := jobs.Shutdown(6 * time.Second); err != nil {
 			logger.Warn("Analysis shutdown deadline exceeded", "code", "analysis_shutdown_timeout")

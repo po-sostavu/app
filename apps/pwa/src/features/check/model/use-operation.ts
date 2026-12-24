@@ -32,7 +32,14 @@ function report(error: unknown) {
 
 export function useOperation() {
   const client = useQueryClient();
-  const { data: profile } = useProfile();
+  const { data: profile, provider } = useProfile();
+  const signedIn = provider === 'vk' || provider === 'yandex';
+  const lastIdentity = useRef(provider);
+  useEffect(() => {
+    if (lastIdentity.current !== provider && lastIdentity.current !== undefined)
+      refreshBalance(client);
+    lastIdentity.current = provider;
+  }, [provider, client]);
   const [photo, setPhoto] = useState<LabelPhoto | null>(null);
   const [original, setOriginal] = useState<LabelFrame | null>(null);
   const [ticket, setTicket] = useState(restoreTicket);
@@ -46,11 +53,13 @@ export function useOperation() {
     retry: false,
     gcTime: 0,
     mutationFn: async ({ ticket: next, repeat, signal }: Attempt) => {
+      if (!signedIn) throw new Failure('login_required');
       if (!photo && !next.source) throw new Failure('invalid_photo');
       if (!navigator.onLine) throw new Failure('offline');
       if (!repeat && !next.source) {
         const balance = await ensureGuest(signal);
         client.setQueryData(balanceKey, balance);
+        if (balance.guest) throw new Failure('login_required');
         if (!balance.free && !balance.paid) throw new Failure('limit_exhausted');
       }
       const current = await accessProfile(signal);
@@ -73,13 +82,13 @@ export function useOperation() {
     },
     onError: (e) => {
       report(e);
-      if (['limit_exhausted', 'session_required'].includes(codeOf(e)))
+      if (['limit_exhausted', 'session_required', 'login_required'].includes(codeOf(e)))
         void client.invalidateQueries({ queryKey: balanceKey });
     },
   });
   const status = useQuery({
     queryKey: resultKey(ticket?.key),
-    enabled: !!ticket && !!profile && !post.isPending && !post.isError,
+    enabled: signedIn && !!ticket && !!profile && !post.isPending && !post.isError,
     retry: false,
     gcTime: 0,
     staleTime: Infinity,
@@ -148,7 +157,7 @@ export function useOperation() {
   const problem = post.error ?? status.error;
   const code = problem ? codeOf(problem) : null;
   const outdated = Boolean(ticket && profile && profile.revision !== ticket.revision);
-  const valid = !!ticket && !expired(ticket) && !!profile;
+  const valid = signedIn && !!ticket && !expired(ticket) && !!profile;
   const result = valid && !outdated && !code ? status.data : undefined;
   const source = valid ? (status.data ? ticket.key : ticket.source) : undefined;
 
@@ -159,7 +168,14 @@ export function useOperation() {
   }
 
   function submit(repeat = false, revision = profile?.revision, from?: string) {
-    if (!profile || !revision || (!photo && !from && !ticket?.source) || busy || active.current)
+    if (
+      !signedIn ||
+      !profile ||
+      !revision ||
+      (!photo && !from && !ticket?.source) ||
+      busy ||
+      active.current
+    )
       return;
     const next = repeat
       ? ticket
@@ -212,6 +228,7 @@ export function useOperation() {
       if (source) submit(false, revision, source);
     },
     allowance,
+    needsLogin: !signedIn || !!allowance.balance?.guest,
     submit: () => submit(),
     retry,
     forget,

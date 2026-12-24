@@ -1,4 +1,4 @@
-import { profileFrom } from './profile';
+import { budgetOptions, profileFrom } from './profile';
 import type { Preferences, Profile } from './profile';
 
 export type DemoProvider = 'vk' | 'yandex';
@@ -33,7 +33,11 @@ export function parseReply(raw: unknown): Reply {
   )
     throw new Error('Invalid data');
   const profile = x.preferences
-    ? profileFrom({ preferences: x.preferences, budget: x.price_categories, revision: x.revision })
+    ? profileFrom({
+        preferences: x.preferences,
+        budget: x.price_categories.length ? x.price_categories : budgetOptions,
+        revision: x.revision,
+      })
     : null;
   const state = { provider, revision: x.revision, profile, legacy: false } satisfies State;
   if (x.token === undefined) return { state };
@@ -55,7 +59,10 @@ export function profileBody(state: State, action: Action) {
     provider: action.action === 'login' ? action.provider : undefined,
     token: action.action === 'import' ? action.token : undefined,
     settings: values
-      ? { preferences: values.preferences.trim(), price_categories: values.budget }
+      ? {
+          preferences: values.preferences.trim(),
+          price_categories: values.budget.length ? values.budget : budgetOptions,
+        }
       : undefined,
   });
 }

@@ -129,6 +129,7 @@ export function useAllowance(onSessionLost: () => void) {
           'balance_remaining',
           'balance_full',
           'session_required',
+          'login_required',
           'unsupported',
           'invalid_key',
         ].includes(code)
@@ -149,9 +150,9 @@ export function useAllowance(onSessionLost: () => void) {
     return () => clearTimeout(timeout);
   }, [isSuccess, reset]);
   const balance = query.isError ? undefined : query.data;
-  const exhausted = balance && empty(balance);
+  const exhausted = balance && !balance.guest && empty(balance);
   function claim(offer: Offer) {
-    if (!balance || pack.isPending || active.current) return;
+    if (!balance || balance.guest || pack.isPending || active.current) return;
     if (pending && !sameOffer(pending.offer, offer)) return;
     if (pending && expired(pending)) {
       remember(null);
