@@ -35,14 +35,18 @@ type Shared struct {
 
 // Existing can be used after checking ownership of a receipt. It never calls a model.
 func (s Shared) Existing(ctx context.Context, names []string) (domain.Common, error) {
-	c, _, err := s.Store.ReadCommon(ctx, domain.CommonKey(names))
+	return s.existing(ctx, domain.Label{Ingredients: names})
+}
+
+func (s Shared) existing(ctx context.Context, label domain.Label) (domain.Common, error) {
+	c, _, err := s.Store.ReadCommon(ctx, label.CommonKey())
 	if err != nil {
 		return domain.Common{}, err
 	}
 	if c == nil {
 		return domain.Common{}, ErrCommonMissing
 	}
-	return reuse(ctx, c, names)
+	return reuse(ctx, c, label.Ingredients)
 }
 
 func reuse(ctx context.Context, c *domain.Common, names []string) (domain.Common, error) {
@@ -55,12 +59,12 @@ func reuse(ctx context.Context, c *domain.Common, names []string) (domain.Common
 }
 
 func (s Shared) Resolve(ctx context.Context, label domain.Label) (domain.Common, error) {
-	verified, err := domain.ReadLabel(label.Text)
-	if err != nil || !slices.Equal(verified.Ingredients, label.Ingredients) {
+	verified, err := domain.ReadTranscription(label.Text, label.Partial)
+	if err != nil || verified.Partial != label.Partial || !slices.Equal(verified.Ingredients, label.Ingredients) {
 		return domain.Common{}, domain.ErrUnreadable
 	}
 	names := verified.Ingredients
-	key := domain.CommonKey(names)
+	key := verified.CommonKey()
 	current, pending, err := s.Store.ReadCommon(ctx, key)
 	if err != nil {
 		return domain.Common{}, err
@@ -93,6 +97,7 @@ func (s Shared) Resolve(ctx context.Context, label domain.Label) (domain.Common,
 	}
 	tracking.Record(ctx, tracking.Cache{Hit: false})
 	c, err := s.Model.Explain(ctx, slices.Clone(names))
+	c.Partial = verified.Partial
 	if err == nil && !c.ValidFor(names) {
 		err = ErrInvalidOutput
 	}

@@ -2,6 +2,11 @@
   max-width: 680px;
   width: 100%;
   margin-inline: auto;
+  padding-bottom: var(--keyboard-inset, 0px);
+}
+.profile,
+.fields {
+  gap: var(--app-section-gap);
 }
 .title {
   font-size: clamp(1.5rem, 5vw, 2rem);
@@ -37,11 +42,20 @@
   padding-inline-end: 44px;
 }
 .preferences .input {
+  --field-padding: 10px;
+  --field-edges: calc(2 * var(--field-padding) + 2px);
+  height: calc(3lh + var(--field-edges));
   min-height: calc(2lh + 22px);
   max-height: clamp(12rem, 60dvh, 36rem);
   font-size: 1rem;
   line-height: 1.55;
-  padding: 10px 12px;
+  padding: var(--field-padding) 12px;
+  transition:
+    height 280ms ease-in-out,
+    border-color 150ms ease;
+}
+.preferences .input[rows='9'] {
+  height: calc(9lh + var(--field-edges));
 }
 .input::placeholder {
   color: var(--mantine-color-dimmed);
@@ -56,6 +70,11 @@
 .choices {
   border: 1px solid var(--mantine-color-default-border);
   border-radius: 14px;
+}
+@media (min-height: 48em) {
+  .choices {
+    margin-top: var(--app-control-gap);
+  }
 }
 .option {
   display: flex;
@@ -116,7 +135,7 @@
     min-height: 44px;
   }
 }
-@media (max-height: 46em) {
+@media (max-height: 46em), (max-width: 61.99em) and (max-height: 51em) {
   .card {
     padding-block: 0;
     background: transparent;
@@ -130,7 +149,7 @@
   }
   .preferences .input {
     line-height: 1.3;
-    padding-block: 6px;
+    --field-padding: 6px;
   }
 }
 @media (max-height: 38em) {
@@ -148,6 +167,6 @@
   }
   .preferences .input {
     line-height: 1.2;
-    padding-block: 4px;
+    --field-padding: 4px;
   }
 }

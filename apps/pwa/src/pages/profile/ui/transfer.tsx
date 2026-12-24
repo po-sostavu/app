@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 
-import { Alert, Button, Group, Modal, Stack, Text, TextInput } from '@mantine/core';
+import { Alert, Button, Group, Modal, Notification, Stack, Text, TextInput } from '@mantine/core';
 import { IconCopy, IconShare } from '@tabler/icons-react';
 import { useLocation, useNavigate } from 'react-router';
+
+import { useNotify } from '@/shared/ui';
 
 export type Share = { url: string; expires: string };
 
@@ -17,17 +19,14 @@ export function ShareDialog({
   close: () => void;
   clear: () => void;
 }) {
-  const [status, setStatus] = useState('');
+  const notify = useNotify();
   return (
     <Modal
       title="Поделиться профилем"
       centered
       opened={opened}
       onClose={close}
-      onExitTransitionEnd={() => {
-        setStatus('');
-        clear();
-      }}
+      onExitTransitionEnd={clear}
       closeButtonProps={{ 'aria-label': 'Закрыть' }}
     >
       {share && (
@@ -52,9 +51,9 @@ export function ShareDialog({
             onClick={async () => {
               try {
                 await navigator.clipboard.writeText(share.url);
-                setStatus('Ссылка скопирована');
+                notify('success', 'Ссылка скопирована');
               } catch {
-                setStatus('Выделите ссылку в поле и скопируйте вручную.');
+                notify('error', 'Не удалось скопировать ссылку. Выделите её и скопируйте вручную.');
               }
             }}
           >
@@ -69,17 +68,12 @@ export function ShareDialog({
                   await navigator.share({ title: 'Настройки профиля ПоСоставу', url: share.url });
                 } catch (e) {
                   if (!(e instanceof DOMException && e.name === 'AbortError'))
-                    setStatus('Не удалось отправить ссылку. Скопируйте её вручную.');
+                    notify('error', 'Не удалось отправить ссылку. Скопируйте её вручную.');
                 }
               }}
             >
               Отправить
             </Button>
-          )}
-          {status && (
-            <Text role="status" size="sm">
-              {status}
-            </Text>
           )}
         </Stack>
       )}
@@ -134,9 +128,9 @@ export function ImportDialog({
           <Text>В профиле появятся пожелания и ценовые категории из ссылки.</Text>
         )}
         {message && (
-          <Alert color="orange" role="alert">
+          <Notification color="red" withCloseButton={false}>
             {message}
-          </Alert>
+          </Notification>
         )}
         <Group grow>
           <Button variant="default" disabled={busy} onClick={close}>

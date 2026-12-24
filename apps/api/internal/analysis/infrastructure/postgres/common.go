@@ -44,7 +44,7 @@ func (s Common) ReadCommon(ctx context.Context, key [32]byte) (*domain.Common, b
 	}
 	var c domain.Common
 	if normalization != domain.NormalizationVersion || schema != domain.SchemaVersion || rules != domain.RulesVersion ||
-		json.Unmarshal(raw, &c, json.RejectUnknownMembers(true)) != nil || !c.ValidFor(c.Names()) || domain.CommonKey(c.Names()) != key {
+		json.Unmarshal(raw, &c, json.RejectUnknownMembers(true)) != nil || !c.ValidFor(c.Names()) || c.Key() != key {
 		return nil, false, command.ErrInvalidCache
 	}
 	return &c, false, nil
@@ -65,7 +65,7 @@ func (s Common) TryClaim(ctx context.Context, key [32]byte) (string, error) {
 }
 
 func (s Common) Publish(ctx context.Context, key [32]byte, token string, c domain.Common) error {
-	if !c.ValidFor(c.Names()) || domain.CommonKey(c.Names()) != key {
+	if !c.ValidFor(c.Names()) || c.Key() != key {
 		return command.ErrInvalidOutput
 	}
 	doc, err := json.Marshal(c)

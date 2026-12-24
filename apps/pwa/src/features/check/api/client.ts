@@ -74,7 +74,10 @@ export function apiClient(base: string, transport: typeof fetch = fetch) {
     const abort = () => controller.abort();
     if (signal.aborted) throw new Failure('cancelled');
     signal.addEventListener('abort', abort, { once: true });
-    const timer = setTimeout(abort, body instanceof FormData ? 30000 : 18000);
+    const timer = setTimeout(
+      abort,
+      method === 'GET' ? 9000 : body instanceof FormData ? 30000 : 18000,
+    );
     try {
       const response = await transport(prefix + path, {
         method,
@@ -106,8 +109,18 @@ export function apiClient(base: string, transport: typeof fetch = fetch) {
     }
   }
 
+  // Only retry reads within their original 18-second budget.
+  async function read(path: string, signal: AbortSignal) {
+    try {
+      return await request(path, 'GET', signal);
+    } catch (error) {
+      if (codeOf(error) !== 'timeout' || signal.aborted) throw error;
+      return request(path, 'GET', signal);
+    }
+  }
+
   async function balance(signal: AbortSignal): Promise<Balance> {
-    const { status, data } = await request('/limits', 'GET', signal);
+    const { status, data } = await read('/limits', signal);
     const current = readBalance(data);
     if (status !== 200 || !current) throw new Failure('unconfirmed');
     return current;
@@ -172,7 +185,7 @@ export function apiClient(base: string, transport: typeof fetch = fetch) {
       return readReply(request('/checks', 'POST', signal, form, key));
     },
     status(key: string, signal: AbortSignal) {
-      return readReply(request('/checks/' + encodeURIComponent(key), 'GET', signal));
+      return readReply(read('/checks/' + encodeURIComponent(key), signal));
     },
   };
 }

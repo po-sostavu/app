@@ -151,6 +151,35 @@ describe('submit once and recover across a dropped response', () => {
     const api = apiClient('/api', async () => new Response('<html>', { status }));
     await expect(api.status(ticket.key, signal)).rejects.toMatchObject({ code: 'unconfirmed' });
   });
+  it('accepts visible claims and rejects unsupported conclusions about a fragment', () => {
+    const fragment = {
+      ...result,
+      partial_label: true,
+      packaging_notes: [{ claim: 'Без отдушки', explanation: 'В составе указан Parfum.' }],
+    };
+    expect(isResult(fragment)).toBe(true);
+    expect(isResult({ ...fragment, packaging_notes: [{ claim: 'Без отдушки' }] })).toBe(false);
+    expect(isResult({ ...fragment, verdict: 'suitable' })).toBe(false);
+    expect(
+      isResult({ ...fragment, reasons: [{ ...result.reasons[0], basis: 'not_listed' }] }),
+    ).toBe(false);
+  });
+  it('recovers a stalled balance read without sending a command', async () => {
+    vi.useFakeTimers();
+    const transport = vi
+      .fn<typeof fetch>()
+      .mockImplementationOnce(
+        (_, options) =>
+          new Promise((_, reject) =>
+            options?.signal?.addEventListener('abort', () => reject(new TypeError())),
+          ),
+      )
+      .mockResolvedValueOnce(limits());
+    const balance = apiClient('/api', transport).balance(signal);
+    await vi.advanceTimersByTimeAsync(9000);
+    await expect(balance).resolves.toMatchObject({ free: 10 });
+    expect(transport.mock.calls.map(([, options]) => options?.method)).toEqual(['GET', 'GET']);
+  });
   it('stops a hanging request', async () => {
     vi.useFakeTimers();
     const api = apiClient(

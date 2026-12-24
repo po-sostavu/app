@@ -19,6 +19,7 @@ export interface Balance {
 type Evidence = { reason: string; fact: string };
 type Argument = Evidence & { basis: 'listed' | 'not_listed' };
 type Ingredient = { name: string; role: string };
+type PackagingNote = { claim: string; explanation: string };
 
 export interface Alternative extends Evidence {
   id: number;
@@ -49,6 +50,8 @@ export interface Result {
   limitations: string[];
   alternatives: Alternative[];
   incomplete: boolean;
+  partial_label?: boolean;
+  packaging_notes?: PackagingNote[];
 }
 
 export function object(value: unknown): value is Record<string, unknown> {
@@ -74,6 +77,10 @@ function list<T>(
   max: number,
 ): items is T[] {
   return Array.isArray(items) && items.length >= min && items.length <= max && items.every(is);
+}
+
+function packagingNote(value: unknown): value is PackagingNote {
+  return object(value) && text(value.claim) && text(value.explanation);
 }
 
 function evidence(value: unknown): value is Evidence {
@@ -184,10 +191,17 @@ export function isResult(value: unknown): value is Result {
     !list(value.cautions, evidence, 0, 4) ||
     !list(value.limitations, text, 1, 6) ||
     !list(value.alternatives, alternative, 0, 3) ||
-    typeof value.incomplete !== 'boolean'
+    typeof value.incomplete !== 'boolean' ||
+    (value.partial_label !== undefined && typeof value.partial_label !== 'boolean') ||
+    (value.packaging_notes !== undefined && !list(value.packaging_notes, packagingNote, 0, 3))
   )
     return false;
   const names = new Set(value.ingredients.map((i) => i.name));
+  if (
+    value.partial_label &&
+    (value.verdict === 'suitable' || value.reasons.some((r) => r.basis !== 'listed'))
+  )
+    return false;
   return (
     value.reasons.every((r) => r.basis === 'not_listed' || names.has(r.fact)) &&
     [...value.common_reasons, ...value.cautions].every((r) => names.has(r.fact))

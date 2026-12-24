@@ -1,0 +1,10 @@
+.notice {
+  position: fixed;
+  z-index: var(--mantine-z-index-max);
+  top: calc(env(safe-area-inset-top, 0px) + 8px);
+  inset-inline: max(12px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right));
+  max-width: 420px;
+  margin-inline: auto;
+  padding-block: 4px;
+  overflow-wrap: anywhere;
+}

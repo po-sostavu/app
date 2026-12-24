@@ -1,6 +1,6 @@
 import { useState, useSyncExternalStore } from 'react';
 
-import { Alert, Button, List, Modal, Stack, Text } from '@mantine/core';
+import { Button, List, Modal, Notification, Stack, Text } from '@mantine/core';
 import { IconDownload } from '@tabler/icons-react';
 
 import { installController } from '../model/browser-controller';
@@ -54,9 +54,9 @@ function InstallAction({ prompting }: { prompting: boolean }) {
       >
         <Stack gap="md">
           {help === 'failed' && (
-            <Alert color="red" title="Не удалось открыть установку">
+            <Notification withCloseButton={false} color="red" title="Не удалось открыть установку">
               Попробуйте установить приложение через меню браузера.
-            </Alert>
+            </Notification>
           )}
           <Text>Открывайте приложение по значку на устройстве.</Text>
           <List type="ordered" spacing="sm">

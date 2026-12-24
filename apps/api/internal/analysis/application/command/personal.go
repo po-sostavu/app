@@ -28,6 +28,21 @@ type Comparison struct {
 	Incomplete   bool
 }
 
+// A visible exclusion is decisive. A missing name on a cropped label is not.
+// Reuse ingredient roles without making claims about the whole formula.
+func assessFragment(profile domain.Profile, common domain.Common) Comparison {
+	const limitation = "На фото видна только часть состава. Мы разобрали то, что удалось прочитать. За пределами кадра могут быть другие ингредиенты."
+	a := domain.Assessment{Verdict: domain.Unclear, Reasons: []domain.Argument{}, Limitations: []string{limitation}}
+	if conflict := query.FindExclusion(common.Names(), profile.Preferences); conflict.Ingredient != "" {
+		a.Verdict = domain.Unsuitable
+		a.Reasons = []domain.Argument{{Basis: domain.Listed, Fact: conflict.Ingredient, Reason: conflict.Reason}}
+	}
+	common.Summary = "Назначение ингредиентов, которые видны на фото."
+	common.Limitations = []string{limitation}
+	common.Reasons = []domain.Evidence{{Fact: common.Ingredients[0].Name, Reason: common.Ingredients[0].Role}}
+	return Comparison{Common: common, Assessment: a}
+}
+
 // Reassess is only called with names from the guest's own verified receipt.
 func (p Personal) Reassess(ctx context.Context, profile domain.Profile, names []string) (Comparison, error) {
 	common, err := p.Shared.Existing(ctx, names)

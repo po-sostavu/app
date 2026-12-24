@@ -41,7 +41,7 @@ func (l Ledger) Begin(ctx context.Context, r Request) (Permit, *Document, error)
 		return Permit{}, replay, err
 	}
 	if change.Operation.Failure != "" {
-		tracking.Record(tracking.Start(ctx, l.Events, tracking.Check), tracking.Finished{Outcome: tracking.LimitReached})
+		tracking.Record(tracking.StartFor(ctx, l.Events, tracking.Check, r.Session.AnalyticsID()), tracking.Finished{Outcome: tracking.LimitReached})
 		return Permit{}, nil, change.Operation.Failure
 	}
 	return Permit{request: r, operation: change.Operation}, nil, nil

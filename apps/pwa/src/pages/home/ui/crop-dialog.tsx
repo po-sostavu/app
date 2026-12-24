@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
-import { Button, Modal, Text } from '@mantine/core';
+import { Button, Modal, Notification } from '@mantine/core';
 import { IconRestore } from '@tabler/icons-react';
 
 import type { LabelPhoto } from '@/features/check';
@@ -90,9 +90,9 @@ function CropEditor({ opened, photo, onClose, onApply }: Props) {
       />
       <div className={styles.footer}>
         {error && (
-          <Text role="alert" size="sm" ta="center" className={styles.warning}>
+          <Notification color="red" mb="sm" withCloseButton={false}>
             {error}
-          </Text>
+          </Notification>
         )}
         <div className={styles.tools}>
           <Button

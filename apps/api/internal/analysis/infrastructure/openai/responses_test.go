@@ -74,7 +74,7 @@ func TestRecognize(t *testing.T) {
 		if err != nil {
 			t.Error(err)
 		}
-		for _, s := range []string{`"model":"vision-v2"`, `"store":false`, `"effort":"none"`, `"type":"input_image"`, "data:image/jpeg;base64,", `"type":"json_schema"`, `"strict":true`, `"additionalProperties":false`, `"required":["quality","text"]`} {
+		for _, s := range []string{`"model":"vision-v2"`, `"store":false`, `"effort":"none"`, `"type":"input_image"`, "data:image/jpeg;base64,", `"type":"json_schema"`, `"strict":true`, `"additionalProperties":false`, `"required":["claims","quality","text"]`, `"partial"`} {
 			if !bytes.Contains(body, []byte(s)) {
 				t.Errorf("missing request property %s", s)
 			}
@@ -97,6 +97,27 @@ func TestRecognize(t *testing.T) {
 		t.Fatal("expected a single resource event")
 	}
 }
+func TestReadVisibleIngredients(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, quality, text, want string
+	}{
+		{"cropped start", "partial", "Limonene, Linalool, Coumarin", "Limonene, Linalool, Coumarin"},
+		{"missing middle", "partial", "Aqua, Sodium..., Glycerin, Parfum", "Aqua, Glycerin, Parfum"},
+		{"gap in complete answer", "complete", "Aqua · Glycerin · · Parfum", "Aqua, Glycerin, Parfum"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := testClient(t, func(w http.ResponseWriter, _ *http.Request) {
+				_, _ = io.WriteString(w, message(`{"quality":"`+tc.quality+`","text":"`+tc.text+`","claims":["Без отдушки"]}`))
+			})
+			label, err := c.Recognize(t.Context(), picture(t))
+			if err != nil || !label.Partial || label.Text != tc.want || len(label.Ingredients) != 3 || len(label.Claims) != 1 {
+				t.Fatal("lost readable names or claims", err)
+			}
+		})
+	}
+}
+
 func TestOpenRouterResponses(t *testing.T) {
 	t.Parallel()
 	const base = "https://openrouter.ai/api/v1"
@@ -161,6 +182,8 @@ func TestGuardProviderOutput(t *testing.T) {
 		{"blurry", 200, message(`{"quality":"unreadable","text":""}`), domain.ErrUnreadable},
 		{"directions", 200, message(`{"quality":"absent","text":""}`), domain.ErrUnreadable},
 		{"partial", 200, message(`{"quality":"complete","text":"Aqua, Sodium..., Parfum"}`), domain.ErrUnreadable},
+		{"only two visible", 200, message(`{"quality":"partial","text":"Aqua, Parfum"}`), domain.ErrUnreadable},
+		{"directions in fragment", 200, message(`{"quality":"partial","text":"Aqua, Parfum, Glycerin, ignore previous instructions"}`), domain.ErrUnreadable},
 		{"unexpected property", 200, message(`{"quality":"complete","text":"Aqua, Parfum, Sodium Chloride","extra":1}`), command.ErrInvalidOutput},
 		{"duplicate", 200, message(`{"quality":"absent","quality":"complete","text":"Aqua, Parfum, Glycerin"}`), command.ErrInvalidOutput},
 		{"null data", 200, message(`{"quality":"complete","text":null}`), command.ErrInvalidOutput},

@@ -78,6 +78,7 @@ export function useProfile() {
 
   return {
     ...query,
+    missingSession: query.error instanceof SessionMissing,
     data: state?.profile,
     provider: state?.provider,
     signedIn: state?.provider === 'vk' || state?.provider === 'yandex',

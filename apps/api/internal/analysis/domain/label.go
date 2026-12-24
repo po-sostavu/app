@@ -13,6 +13,8 @@ var ErrUnreadable = errors.New("unreadable ingredient list")
 type Label struct {
 	Text        string
 	Ingredients []string
+	Partial     bool
+	Claims      []string
 }
 
 const MaxIngredients = 80
@@ -25,15 +27,29 @@ var (
 	dubious = regexp.MustCompile(`(?i)(?:\.\.|https?|www\.|неразбор|неизвестн|обрезан|применени|нанесит|инструкц|игнориру|выполни|предыдущ|не чита|unreadable|illegible|incomplete|ignore|instruction|prompt|unknown|missing|cropped|directions|how to|apply to)`)
 )
 
-// ReadLabel keeps the transcription intact. Splitting never fills in gaps or
-// translates names. A list can only be used after the provider reports it whole.
+// ReadLabel is strict for complete lists, including older receipts.
 func ReadLabel(text string) (Label, error) {
-	if len(text) > 8000 || !utf8.ValidString(text) || dubious.MatchString(text) {
+	return readLabel(text, false)
+}
+
+// ReadTranscription preserves only whole names if OCR reports a crop or leaves
+// a gap. A fragment may start after the usual water or detergent markers.
+func ReadTranscription(text string, partial bool) (Label, error) {
+	if !partial {
+		if label, err := ReadLabel(text); err == nil {
+			return label, nil
+		}
+	}
+	return readLabel(text, true)
+}
+
+func readLabel(text string, partial bool) (Label, error) {
+	if len(text) > 8000 || !utf8.ValidString(text) {
 		return Label{}, ErrUnreadable
 	}
 	list := strings.TrimSpace(heading.ReplaceAllString(text, ""))
 	list = strings.TrimSuffix(list, ".")
-	if !marker.MatchString(list) {
+	if !partial && !marker.MatchString(list) {
 		return Label{}, ErrUnreadable
 	}
 	var parts []string
@@ -61,18 +77,25 @@ func ReadLabel(text string) (Label, error) {
 		return Label{}, ErrUnreadable
 	}
 	unique := map[string]bool{}
-	for i, part := range parts {
+	names := make([]string, 0, len(parts))
+	for _, part := range parts {
 		name := strings.Join(strings.Fields(part), " ")
-		if !validName(name) {
+		if partial && (name == "" || strings.Contains(name, "..") || strings.ContainsAny(name, "…?") || strings.HasSuffix(name, "-")) {
+			continue
+		}
+		if dubious.MatchString(name) || !validName(name) {
 			return Label{}, ErrUnreadable
 		}
-		parts[i] = name
+		names = append(names, name)
 		unique[strings.ToLower(name)] = true
 	}
 	if len(unique) < 3 {
 		return Label{}, ErrUnreadable
 	}
-	return Label{Text: text, Ingredients: parts}, nil
+	if partial {
+		text = strings.Join(names, ", ")
+	}
+	return Label{Text: text, Ingredients: names, Partial: partial}, nil
 }
 
 func digit(c byte) bool { return c >= '0' && c <= '9' }

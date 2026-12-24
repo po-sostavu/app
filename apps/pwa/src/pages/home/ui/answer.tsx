@@ -13,12 +13,14 @@ import {
 
 import type { LabelFrame, Result } from '@/features/check';
 
+import { record } from '@/shared/analytics';
 import { Disclosure } from '@/shared/ui';
 
 import { Alternatives } from './alternatives';
 import styles from './answer.module.css';
 import home from './home-page.module.css';
 import { PhotoViewer } from './photo-viewer';
+import { Review } from './review';
 
 const verdictIcons = {
   suitable: IconCircleCheck,
@@ -45,8 +47,12 @@ function Reasons({ items }: { items: Result['reasons'] | Result['common_reasons'
 function Ingredients({ result }: { result: Result }) {
   return (
     <Stack gap="md">
-      <Text>{result.summary}</Text>
-      <Reasons items={result.common_reasons} />
+      {!result.partial_label && (
+        <>
+          <Text>{result.summary}</Text>
+          <Reasons items={result.common_reasons} />
+        </>
+      )}
       <dl className={styles.list}>
         {result.ingredients.map(({ name, role }, index) => (
           <div key={index}>
@@ -58,7 +64,10 @@ function Ingredients({ result }: { result: Result }) {
           </div>
         ))}
       </dl>
-      <Disclosure label="Текст с этикетки" className={styles.raw}>
+      <Disclosure
+        label={result.partial_label ? 'Прочитанная часть состава' : 'Текст с этикетки'}
+        className={styles.raw}
+      >
         <Text size="sm">{result.label}</Text>
       </Disclosure>
     </Stack>
@@ -70,6 +79,8 @@ function Breakdown({ result, limits }: { result: Result; limits: Result['limitat
   return (
     <Accordion
       multiple
+      transitionDuration={300}
+      keepMountedMode="display-none"
       order={2}
       classNames={{
         root: styles.breakdown,
@@ -138,8 +149,15 @@ export function Answer({
   reset: () => void;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
+  const viewed = useRef<Result | null>(null);
+  useEffect(() => {
+    if (viewed.current === result) return;
+    viewed.current = result;
+    record({ kind: 'result_viewed', partial: !!result.partial_label });
+  }, [result]);
   const Status = verdictIcons[result.verdict];
-  const showLimitation = result.verdict === 'unclear' || !result.reasons.length;
+  const showLimitation =
+    result.partial_label || result.verdict === 'unclear' || !result.reasons.length;
   const limits = showLimitation ? result.limitations.slice(1) : result.limitations;
   useEffect(() => {
     document.getElementById('main-content')?.scrollTo(0, 0);
@@ -165,6 +183,21 @@ export function Answer({
           {original && <PhotoViewer original frame={original} />}
         </Stack>
       </Paper>
+      {!!result.packaging_notes?.length && (
+        <Paper className={home.card} component="section">
+          <Stack gap="md">
+            <Title order={2} size="h3">
+              Что обещает упаковка
+            </Title>
+            {result.packaging_notes.map((note) => (
+              <div key={note.claim} className={styles.evidence}>
+                <Text fw={700}>{note.claim}</Text>
+                <Text mt="xs">{note.explanation}</Text>
+              </div>
+            ))}
+          </Stack>
+        </Paper>
+      )}
       <Breakdown result={result} limits={limits} />
       <Button
         variant="default"
@@ -177,7 +210,8 @@ export function Answer({
       >
         Проверить другой шампунь
       </Button>
-      <Alternatives result={result} />
+      <Review />
+      {!result.partial_label && <Alternatives result={result} />}
     </Stack>
   );
 }

@@ -27,6 +27,16 @@ func CommonKey(names []string) [32]byte {
 	return versionedKey(names, NormalizationVersion, SchemaVersion, RulesVersion)
 }
 
+// An older API can display a partial receipt, but must never reassess it as a
+// complete formula. Fragments have their own cache namespace.
+func (l Label) CommonKey() [32]byte {
+	key := CommonKey(l.Ingredients)
+	if !l.Partial {
+		return key
+	}
+	return sha256.Sum256(append([]byte("partial-label-v1:"), key[:]...))
+}
+
 func versionedKey(names []string, normalization, schema, rules uint16) [32]byte {
 	b := []byte("shampoo-ingredients")
 	for _, v := range []uint16{normalization, schema, rules} {
@@ -52,11 +62,16 @@ type Evidence struct {
 }
 
 type Common struct {
+	Partial     bool         `json:"partial,omitzero"`
 	Summary     string       `json:"summary"`
 	Reasons     []Evidence   `json:"reasons"`
 	Ingredients []Ingredient `json:"ingredients"`
 	Cautions    []Evidence   `json:"cautions"`
 	Limitations []string     `json:"limitations"`
+}
+
+func (c Common) Key() [32]byte {
+	return Label{Partial: c.Partial, Ingredients: c.Names()}.CommonKey()
 }
 
 func (c Common) Names() []string {

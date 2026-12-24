@@ -3,6 +3,11 @@
   border-radius: 20px;
   background: var(--app-surface);
 }
+@media (min-height: 48em) {
+  .offers {
+    gap: var(--app-control-gap);
+  }
+}
 .title {
   font-size: 1.1875rem;
   font-weight: 740;
