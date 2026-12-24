@@ -10,7 +10,7 @@ const profile = {
 };
 
 describe('Серверный профиль', () => {
-  it('отделяет демовход без настроек от заполненного профиля', () => {
+  it('отличает вход без настроек от сохранения с пустым выбором', () => {
     const { state } = parseReply({ ...profile, preferences: '', price_categories: [] });
     expect(state.profile).toBeNull();
     expect(state.provider).toBe('yandex');
@@ -21,8 +21,27 @@ describe('Серверный профиль', () => {
     ).toEqual({
       revision: profile.revision,
       action: 'save',
-      settings: { preferences: 'тест', price_categories: [] },
+      settings: {
+        preferences: 'тест',
+        price_categories: ['affordable', 'midrange', 'premium', 'luxury'],
+      },
     });
+  });
+  it('показывает все отметки для прежнего пустого набора и сохраняет явный выбор', () => {
+    const { state } = parseReply({ ...profile, price_categories: [] });
+    expect(state.profile?.budget).toEqual(['affordable', 'midrange', 'premium', 'luxury']);
+    const login = JSON.parse(
+      profileBody(state, {
+        action: 'login',
+        provider: 'vk',
+        value: { preferences: 'тест', budget: [] },
+      }),
+    );
+    expect(login.settings.price_categories).toEqual(state.profile?.budget);
+    const save = JSON.parse(
+      profileBody(state, { action: 'save', value: { preferences: 'тест', budget: ['luxury'] } }),
+    );
+    expect(save.settings.price_categories).toEqual(['luxury']);
   });
   it('при импорте передаёт только токен и ревизию получателя', () => {
     const { state } = parseReply(profile);
