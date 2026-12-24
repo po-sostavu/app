@@ -6,35 +6,43 @@ import { useLocation, useNavigate } from 'react-router';
 
 export type Share = { url: string; expires: string };
 
-export function ShareDialog({ share, close }: { share: Share | null; close: () => void }) {
+export function ShareDialog({
+  share,
+  opened,
+  close,
+  clear,
+}: {
+  share: Share | null;
+  opened: boolean;
+  close: () => void;
+  clear: () => void;
+}) {
   const [status, setStatus] = useState('');
   return (
     <Modal
       title="Поделиться профилем"
       centered
-      opened={!!share}
-      onClose={() => {
+      opened={opened}
+      onClose={close}
+      onExitTransitionEnd={() => {
         setStatus('');
-        close();
+        clear();
       }}
       closeButtonProps={{ 'aria-label': 'Закрыть' }}
     >
       {share && (
         <Stack>
-          <Text>
-            По этой ссылке один человек сможет скопировать пожелания и ценовые категории. Лимиты и
-            доступ к вашему профилю останутся у вас.
-          </Text>
+          <Text>По ссылке можно скопировать ваши пожелания и ценовые категории.</Text>
           <Text size="sm" c="dimmed">
-            Ссылка действует 15 минут, до{' '}
+            Ссылкой можно воспользоваться один раз до{' '}
             {new Date(share.expires).toLocaleTimeString('ru-RU', {
               hour: '2-digit',
               minute: '2-digit',
             })}
-            . Новая ссылка или изменение профиля отменит эту.
+            .
           </Text>
           <TextInput
-            label="Одноразовая ссылка"
+            label="Ссылка на профиль"
             value={share.url}
             readOnly
             onFocus={(e) => e.currentTarget.select()}
@@ -120,14 +128,10 @@ export function ImportDialog({
       closeButtonProps={{ 'aria-label': 'Закрыть' }}
     >
       <Stack>
-        <Text>
-          Вы получите копию пожеланий и ценовых категорий. После переноса ссылка перестанет
-          действовать.
-        </Text>
-        {replace && (
-          <Alert color="orange">
-            Ваши текущие пожелания и категории будут заменены. Остаток проверок не изменится.
-          </Alert>
+        {replace ? (
+          <Alert color="orange">Новые пожелания и ценовые категории заменят ваши.</Alert>
+        ) : (
+          <Text>В профиле появятся пожелания и ценовые категории из ссылки.</Text>
         )}
         {message && (
           <Alert color="orange" role="alert">

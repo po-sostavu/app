@@ -82,6 +82,11 @@ func (l Ledger) WriteProfile(ctx context.Context, w command.ProfileWrite) (comma
 	if w.Revision != current.Revision {
 		return reply, command.ProfileConflict
 	}
+	// A signed-out profile exposes only its revision until the next login.
+	signedOut := current.Provider == "guest" && current.Revision != "" && current.Preferences == ""
+	if signedOut && w.Action != "login" || current.Provider == "guest" && w.Action == "logout" {
+		return reply, command.ProfileConflict
+	}
 	switch w.Action {
 	case "share":
 		if current.Preferences == "" {
@@ -89,6 +94,16 @@ func (l Ledger) WriteProfile(ctx context.Context, w command.ProfileWrite) (comma
 		}
 		err = tx.QueryRowContext(ctx, `UPDATE analysis_profile SET share_hash=$2, share_expires=clock_timestamp()+$3::interval
     WHERE guest_hash=$1 RETURNING share_expires`, w.Owner[:], w.ShareHash[:], command.LinkLifetime).Scan(&reply.Expires)
+	case "logout":
+		if current.Preferences != "" {
+			reply.Profile = command.SavedProfile{Provider: "guest"}
+			err = tx.QueryRowContext(ctx, `UPDATE analysis_profile SET demo_provider='guest',signed_out=true,
+    revision=gen_random_uuid(),share_hash=NULL,share_expires=NULL WHERE guest_hash=$1
+    RETURNING revision::text`, w.Owner[:]).Scan(&reply.Profile.Revision)
+			break
+		}
+		// An empty login has no settings to keep and cannot be a guest profile.
+		fallthrough
 	case "delete":
 		_, err = tx.ExecContext(ctx, "DELETE FROM analysis_profile WHERE guest_hash=$1", w.Owner[:])
 		reply.Profile = command.SavedProfile{Provider: "guest"}
@@ -107,9 +122,13 @@ func (l Ledger) WriteProfile(ctx context.Context, w command.ProfileWrite) (comma
 		err = tx.QueryRowContext(ctx, `INSERT INTO analysis_profile(guest_hash,demo_provider,preferences,categories)
    VALUES ($1,$2,$3,string_to_array($4,','))
    ON CONFLICT(guest_hash) DO UPDATE SET demo_provider=excluded.demo_provider,preferences=excluded.preferences,
-   categories=excluded.categories,revision=gen_random_uuid(),share_hash=NULL,share_expires=NULL
+   categories=excluded.categories,revision=gen_random_uuid(),share_hash=NULL,share_expires=NULL,signed_out=false
    RETURNING revision::text`, w.Owner[:], current.Provider, current.Preferences, strings.Join(current.Categories, ",")).Scan(&current.Revision)
 		reply.Profile = current
+		if err == nil && signedOut {
+			// The database restores the saved settings for both supported API versions.
+			reply.Profile, err = readProfile(ctx, tx, w.Owner)
+		}
 	}
 	if err != nil {
 		return reply, err

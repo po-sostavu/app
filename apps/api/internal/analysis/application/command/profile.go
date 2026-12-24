@@ -112,7 +112,7 @@ func (p Profiles) Change(ctx context.Context, s Session, key string, change Prof
 		if change.Values == nil {
 			return empty, domain.ErrProfile
 		}
-	case "delete", "share":
+	case "delete", "share", "logout":
 		if change.Revision == "" {
 			return empty, domain.ErrProfile
 		}

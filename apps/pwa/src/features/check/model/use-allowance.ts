@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useNetwork } from '@mantine/hooks';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -144,6 +144,13 @@ export function useAllowance(onSessionLost: () => void) {
     },
   });
   const { isSuccess, reset } = pack;
+  const clear = useCallback(() => {
+    active.current?.abort();
+    reset();
+    save(null);
+    setPending(null);
+    void client.resetQueries({ queryKey: balanceKey });
+  }, [client, reset]);
   useEffect(() => {
     if (!isSuccess) return;
     const timeout = setTimeout(reset, 5000);
@@ -168,6 +175,7 @@ export function useAllowance(onSessionLost: () => void) {
   }
   return {
     balance,
+    clear,
     exhausted,
     claim,
     error: query.error ? codeOf(query.error) : null,

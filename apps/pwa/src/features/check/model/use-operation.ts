@@ -35,11 +35,6 @@ export function useOperation() {
   const { data: profile, provider } = useProfile();
   const signedIn = provider === 'vk' || provider === 'yandex';
   const lastIdentity = useRef(provider);
-  useEffect(() => {
-    if (lastIdentity.current !== provider && lastIdentity.current !== undefined)
-      refreshBalance(client);
-    lastIdentity.current = provider;
-  }, [provider, client]);
   const [photo, setPhoto] = useState<LabelPhoto | null>(null);
   const [original, setOriginal] = useState<LabelFrame | null>(null);
   const [ticket, setTicket] = useState(restoreTicket);
@@ -123,6 +118,18 @@ export function useOperation() {
   const allowance = useAllowance(() => {
     if (ticket) forget();
   });
+  const clearAllowance = allowance.clear;
+  useEffect(() => {
+    const previous = lastIdentity.current;
+    lastIdentity.current = provider;
+    if (previous === undefined || previous === provider) return;
+    if (previous !== 'guest') {
+      forget();
+      clearAllowance();
+    } else if (signedIn) {
+      refreshBalance(client);
+    }
+  }, [provider, signedIn, client, forget, clearAllowance]);
   useEffect(() => {
     if (!ticket) return;
     const timeout = setTimeout(

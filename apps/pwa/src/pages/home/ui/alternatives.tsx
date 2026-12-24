@@ -169,6 +169,7 @@ export function Alternatives({ result }: { result: Result }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const { alternatives, incomplete } = result;
   const [selected, setSelected] = useState<number | null>(null);
+  const [opened, setOpened] = useState(false);
   const seen = useRef(false);
   useEffect(() => {
     const target = heading.current;
@@ -222,6 +223,7 @@ export function Alternatives({ result }: { result: Result }) {
                     aria-label={'Сравнить с ' + item.title}
                     onClick={() => {
                       setSelected(index);
+                      setOpened(true);
                       record({ kind: 'compared', position: index + 1 });
                     }}
                   >
@@ -238,8 +240,9 @@ export function Alternatives({ result }: { result: Result }) {
         </>
       )}
       <Modal
-        opened={!!choice}
-        onClose={() => setSelected(null)}
+        opened={opened && !!choice}
+        onClose={() => setOpened(false)}
+        onExitTransitionEnd={() => setSelected(null)}
         title="Сравнение шампуней"
         size={680}
         closeButtonProps={{ 'aria-label': 'Закрыть сравнение' }}

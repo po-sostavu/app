@@ -12,7 +12,7 @@ export type State = {
 export type Action =
   | { action: 'login'; provider: DemoProvider; value?: Preferences }
   | { action: 'save'; value: Preferences }
-  | { action: 'share' | 'delete' }
+  | { action: 'share' | 'delete' | 'logout' }
   | { action: 'import'; token: string };
 
 export class TransferUnavailable extends Error {}

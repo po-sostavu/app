@@ -43,9 +43,12 @@ function CropButton({
       >
         Обрезать
       </Button>
-      {open && !disabled && (
-        <CropDialog photo={photo} onClose={() => setOpen(false)} onApply={onChange} />
-      )}
+      <CropDialog
+        opened={open && !disabled}
+        photo={photo}
+        onClose={() => setOpen(false)}
+        onApply={onChange}
+      />
     </>
   );
 }
@@ -123,9 +126,11 @@ export function PhotoPicker({ photo, onChange, onPreparing }: Props) {
         onChange={picked}
         disabled={pending}
       />
-      {camera && (
-        <Camera onClose={() => setCamera(false)} onPhoto={(value) => void choose(value)} />
-      )}
+      <Camera
+        opened={camera}
+        onClose={() => setCamera(false)}
+        onPhoto={(value) => void choose(value)}
+      />
       {photo ? (
         <>
           <Title order={1} className={styles.title}>

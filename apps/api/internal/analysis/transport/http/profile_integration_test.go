@@ -86,6 +86,8 @@ func TestProfileTransfer(t *testing.T) {
 	call(0, "https://other.example", "", "", 403)
 	call(0, "https://other.example", uuid.NewString(), `{"action":"login","provider":"vk"}`, 403)
 	for _, body := range []string{
+		`{"action":"logout"}`,
+		`{"action":"logout","provider":"vk"}`,
 		`{"action":"login","provider":"unknown"}`,
 		`{"action":"login","provider":"vk","profile_id":"foreign"}`,
 		`{"action":"save","settings":{"preferences":"a","price_categories":["premium","premium"]}}`,
@@ -167,4 +169,30 @@ func TestProfileTransfer(t *testing.T) {
 	if call(0, origin, "", "", 200).Revision != "" {
 		t.Fatal("delete failed")
 	}
+
+	empty := call(0, origin, uuid.NewString(), `{"action":"login","provider":"vk"}`, 200)
+	if guest := call(0, origin, uuid.NewString(), fmt.Sprintf(`{"action":"logout","revision":%q}`, empty.Revision), 200); guest.Provider != "guest" || guest.Revision != "" {
+		t.Fatal("logout before editing")
+	}
+	saved := call(0, origin, uuid.NewString(), login, 200)
+	shared := call(0, origin, uuid.NewString(), fmt.Sprintf(`{"action":"share","revision":%q}`, saved.Revision), 200)
+	logout := fmt.Sprintf(`{"action":"logout","revision":%q}`, saved.Revision)
+	logoutKey := uuid.NewString()
+	out := call(0, origin, logoutKey, logout, 200)
+	if out.Revision == "" || out.Revision == saved.Revision {
+		t.Fatal("logout did not change revision")
+	}
+	for _, response := range []profileResponse{out, call(0, origin, logoutKey, logout, 200), call(0, origin, "", "", 200)} {
+		if response.Provider != "guest" || response.Preferences != "" || len(response.Categories) != 0 || response.Revision != out.Revision {
+			t.Fatal("profile visible after logout")
+		}
+	}
+	call(loser.n, origin, uuid.NewString(), redeem(shared.Token), 410)
+	call(0, origin, uuid.NewString(), fmt.Sprintf(`{"action":"share","revision":%q}`, out.Revision), 409)
+	back := call(0, origin, uuid.NewString(), fmt.Sprintf(`{"action":"login","provider":"vk","revision":%q}`, out.Revision), 200)
+	if back.Provider != "vk" || back.Preferences != saved.Preferences || len(back.Categories) != 4 {
+		t.Fatal("login lost settings")
+	}
+	call(0, origin, logoutKey, logout, 409)
+	call(0, origin, uuid.NewString(), logout, 409)
 }

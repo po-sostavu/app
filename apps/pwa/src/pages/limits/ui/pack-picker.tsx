@@ -37,7 +37,8 @@ function Offers({ offers }: { offers: Offer[] }) {
   } = useCheck();
   const { online } = useNetwork();
   const [chosen, setChosen] = useState<Offer | null>(null);
-  const close = () => setChosen(null);
+  const [opened, setOpened] = useState(false);
+  const close = () => setOpened(false);
   const rejectionText =
     rejection === 'balance_full'
       ? 'Весь пакет не поместится на счёте. Выберите меньший или используйте часть проверок.'
@@ -57,11 +58,10 @@ function Offers({ offers }: { offers: Offer[] }) {
         {pendingOffer ? (
           <>
             <Alert color="orange" title="Покупка пока не подтверждена">
-              {pendingOffer.checks} проверок за {price(pendingOffer)}. Повтор не добавит пакет
-              дважды.
+              {pendingOffer.checks} проверок за {price(pendingOffer)}
             </Alert>
             <Button disabled={!online} onClick={() => claim(pendingOffer)}>
-              Повторить зачисление
+              Повторить
             </Button>
           </>
         ) : !offers.length ? (
@@ -75,18 +75,18 @@ function Offers({ offers }: { offers: Offer[] }) {
               {claiming ? (
                 <>
                   <Loader size={16} />
-                  <Text size="sm">Проверяем зачисление…</Text>
+                  <Text size="sm">Оформляем покупку…</Text>
                 </>
               ) : credited ? (
                 <>
                   <IconCheck size={18} aria-hidden="true" />
                   <Text size="sm" fw={650}>
-                    Зачислено {credited} проверок
+                    Добавлено {credited} проверок
                   </Text>
                 </>
               ) : (
                 <Text size="sm" c="dimmed">
-                  Можно купить в любой момент
+                  Купленные проверки не сгорают в конце месяца
                 </Text>
               )}
             </Group>
@@ -98,7 +98,10 @@ function Offers({ offers }: { offers: Offer[] }) {
                   className={styles.offer}
                   aria-haspopup="dialog"
                   disabled={claiming}
-                  onClick={() => setChosen(offer)}
+                  onClick={() => {
+                    setChosen(offer);
+                    setOpened(true);
+                  }}
                 >
                   <span className={styles.description}>
                     <strong>{offer.checks} проверок</strong>
@@ -113,8 +116,9 @@ function Offers({ offers }: { offers: Offer[] }) {
         )}
       </Stack>
       <Modal
-        opened={!!chosen}
+        opened={opened}
         onClose={close}
+        onExitTransitionEnd={() => setChosen(null)}
         centered
         size="sm"
         radius="lg"
@@ -134,25 +138,21 @@ function Offers({ offers }: { offers: Offer[] }) {
                 {unit(chosen)}
               </Text>
             </div>
-            <Text>
-              Сначала расходуются бесплатные проверки. Купленные перейдут на следующий месяц.
-            </Text>
             {!current ? (
               <Alert color="orange">
                 Цена или размер пакета изменились. Выберите пакет заново.
               </Alert>
             ) : (
               <>
-                <Text fw={630}>Пробная оплата. Деньги не спишутся.</Text>
                 {!online && <Text size="sm">Для покупки нужен интернет.</Text>}
                 <Button
-                  disabled={!online || claiming}
+                  disabled={!opened || !online || claiming}
                   onClick={() => {
                     close();
                     claim(current);
                   }}
                 >
-                  Оплатить {price(current)}
+                  Купить за {price(current)}
                 </Button>
               </>
             )}
