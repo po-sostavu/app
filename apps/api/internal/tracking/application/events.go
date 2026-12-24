@@ -1,4 +1,4 @@
-// Package tracking defines the optional API event port. It has no receiver in the MVP.
+// Package tracking defines the optional API event port.
 package tracking
 
 import (
@@ -85,6 +85,7 @@ func (r Resources) valid(op Operation) bool {
 
 // Ref identifies one logical execution, never a guest, access key or receipt.
 type Event struct {
+	Actor     [16]byte
 	Version   uint8
 	Ref       [16]byte
 	Operation Operation
@@ -96,6 +97,7 @@ type Port interface {
 }
 
 type trace struct {
+	actor     [16]byte
 	port      Port
 	operation Operation
 	ref       [16]byte
@@ -105,10 +107,14 @@ type traceKey struct{}
 // Start attaches a fresh, opaque reference after admission of a new operation.
 // Replays return the original result without starting another execution.
 func Start(ctx context.Context, port Port, op Operation) context.Context {
+	return StartFor(ctx, port, op, [16]byte{})
+}
+
+func StartFor(ctx context.Context, port Port, op Operation, actor [16]byte) context.Context {
 	if port == nil || op < Check || op > Activate {
 		return ctx
 	}
-	t := trace{port: port, operation: op}
+	t := trace{port: port, operation: op, actor: actor}
 	rand.Read(t.ref[:])
 	return context.WithValue(ctx, traceKey{}, t)
 }
@@ -124,5 +130,5 @@ func Record(ctx context.Context, d Detail) {
 	if !ok || !d.valid(t.operation) {
 		return
 	}
-	t.port.Observe(ctx, Event{Version: Version, Ref: t.ref, Operation: t.operation, Detail: d})
+	t.port.Observe(ctx, Event{Version: Version, Actor: t.actor, Ref: t.ref, Operation: t.operation, Detail: d})
 }

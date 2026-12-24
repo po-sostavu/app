@@ -86,7 +86,7 @@ func (j *Jobs) Submit(ctx context.Context, in Submission) (*Result, error) {
 	if replay != nil {
 		return resultOf(replay)
 	}
-	work := tracking.Start(j.root, j.ledger.Events, op)
+	work := tracking.StartFor(j.root, j.ledger.Events, op, in.Session.AnalyticsID())
 	tracking.Record(work, tracking.Started{})
 	if !j.admit() {
 		return nil, j.reject(work, permit, ErrCapacity)
@@ -216,9 +216,19 @@ func (j *Jobs) process(ctx context.Context, kind Kind, in *Submission) (Document
 		if err != nil {
 			return Document{}, err
 		}
-		label, err = domain.ReadLabel(prev.Label)
-		if err != nil || doc.CommonKey != domain.CommonKey(label.Ingredients) {
+		label, err = domain.ReadTranscription(prev.Label, prev.PartialLabel)
+		for _, note := range prev.Packaging {
+			label.Claims = append(label.Claims, note.Claim)
+		}
+		if err != nil || doc.CommonKey != label.CommonKey() {
 			return Document{}, ErrCommonMissing
+		}
+		if label.Partial {
+			common, err := j.personal.Shared.existing(ctx, label)
+			if err != nil {
+				return Document{}, err
+			}
+			return snapshot(label, assessFragment(in.Profile, common))
 		}
 	}
 	ticket, err := j.capacity.Acquire(ctx, kind)
@@ -243,6 +253,9 @@ func (j *Jobs) process(ctx context.Context, kind Kind, in *Submission) (Document
 		common, e := j.personal.Shared.Resolve(ctx, label)
 		if e != nil {
 			return Document{}, e
+		}
+		if label.Partial {
+			return snapshot(label, assessFragment(in.Profile, common))
 		}
 		report, err = j.personal.Assess(ctx, in.Profile, common)
 	}

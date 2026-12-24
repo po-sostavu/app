@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
-import { Alert, Button, Modal, Stack, Text } from '@mantine/core';
+import { Button, Modal, Notification, Stack, Text } from '@mantine/core';
 import { IconCamera } from '@tabler/icons-react';
 
 import type { LabelPhoto } from '@/features/check';
@@ -77,9 +77,9 @@ function CameraPreview({ opened, onClose, onPhoto }: Props) {
     <Stack>
       {state === 'asking' && <Text role="status">Ждём доступа к камере…</Text>}
       {state === 'failed' ? (
-        <Alert color="orange" title="Камера недоступна">
+        <Notification withCloseButton={false} color="orange" title="Камера недоступна">
           Закройте это окно и выберите готовый снимок из файлов.
-        </Alert>
+        </Notification>
       ) : (
         <>
           <video

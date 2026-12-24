@@ -7,6 +7,9 @@ import { IconBrandVk } from '@tabler/icons-react';
 import { ProfileConflict, useProfile } from '@/entities/profile';
 import type { DemoProvider } from '@/entities/profile';
 
+import { record } from '@/shared/analytics';
+import { useNotify } from '@/shared/ui';
+
 function ProviderIcon({ provider }: { provider: DemoProvider }) {
   if (provider === 'vk') return <IconBrandVk size={24} aria-hidden="true" />;
   return (
@@ -24,22 +27,23 @@ function useLogin(onSuccess?: () => void) {
   const { data: profile, legacy, provider, refetch, update, isPending } = useProfile();
   const { online } = useNetwork();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const notify = useNotify();
 
   async function login(method: DemoProvider) {
     if (busy || provider !== 'guest') return;
     setBusy(true);
-    setError('');
     try {
       await update({
         action: 'login',
         provider: method,
         value: legacy && profile ? profile : undefined,
       });
+      record({ kind: 'login_succeeded' });
+      notify('success', 'Вы вошли в профиль');
       onSuccess?.();
     } catch (reason) {
       if (reason instanceof ProfileConflict) await refetch();
-      setError('Не удалось войти. Попробуйте ещё раз.');
+      notify('error', 'Не удалось войти. Попробуйте ещё раз.');
     } finally {
       setBusy(false);
     }
@@ -47,19 +51,16 @@ function useLogin(onSuccess?: () => void) {
 
   return {
     busy,
-    error,
     online,
     isPending,
     provider,
     refetch,
     login,
-    clearError: () => setError(''),
   };
 }
 
 function LoginOptions({
   busy,
-  error,
   online,
   isPending,
   provider,
@@ -85,9 +86,7 @@ function LoginOptions({
         <Button variant="default" onClick={() => void refetch()}>
           Повторить
         </Button>
-      ) : (
-        error && <Alert color="red">{error}</Alert>
-      )}
+      ) : null}
     </Stack>
   );
 }
@@ -115,7 +114,6 @@ export function LoginDialog({ opened, onClose }: { opened: boolean; onClose: () 
       opened={opened && (busy || provider === 'guest' || !provider)}
       onClose={() => !busy && onClose()}
       onExitTransitionEnd={() => {
-        login.clearError();
         if (opened) onClose();
       }}
       closeButtonProps={{ 'aria-label': 'Закрыть', disabled: busy }}

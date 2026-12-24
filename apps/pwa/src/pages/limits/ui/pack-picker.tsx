@@ -1,8 +1,19 @@
 import { useState } from 'react';
 
-import { Alert, Button, Group, Loader, Modal, Paper, Stack, Text, Title } from '@mantine/core';
+import {
+  Alert,
+  Button,
+  Group,
+  Loader,
+  Modal,
+  Notification,
+  Paper,
+  Stack,
+  Text,
+  Title,
+} from '@mantine/core';
 import { useNetwork } from '@mantine/hooks';
-import { IconCheck, IconChevronRight, IconShoppingBag } from '@tabler/icons-react';
+import { IconChevronRight, IconShoppingBag } from '@tabler/icons-react';
 
 import { sameOffer, useCheck } from '@/features/check';
 import type { Offer } from '@/features/check';
@@ -33,22 +44,16 @@ export function PackPicker() {
 
 function Offers({ offers }: { offers: Offer[] }) {
   const {
-    allowance: { claim, claiming, pendingOffer, rejection, credited },
+    allowance: { claim, claiming, pendingOffer },
   } = useCheck();
   const { online } = useNetwork();
   const [chosen, setChosen] = useState<Offer | null>(null);
   const [opened, setOpened] = useState(false);
   const close = () => setOpened(false);
-  const rejectionText =
-    rejection === 'balance_full'
-      ? 'Весь пакет не поместится на счёте. Выберите меньший или используйте часть проверок.'
-      : rejection === 'balance_remaining' || rejection === 'unsupported'
-        ? 'Сейчас покупка недоступна. Обновите страницу и попробуйте позже.'
-        : 'Условия изменились. Проверьте стоимость и выберите пакет заново.';
   const current = chosen && offers.find((offer) => sameOffer(offer, chosen));
   return (
     <Paper className={styles.picker}>
-      <Stack gap="sm">
+      <Stack gap="var(--app-control-gap)">
         <Group gap="sm" wrap="nowrap">
           <IconShoppingBag className={styles.icon} size={24} stroke={1.7} aria-hidden="true" />
           <Title order={2} className={styles.title}>
@@ -57,9 +62,13 @@ function Offers({ offers }: { offers: Offer[] }) {
         </Group>
         {pendingOffer ? (
           <>
-            <Alert color="orange" title="Покупка пока не подтверждена">
+            <Notification
+              withCloseButton={false}
+              color="orange"
+              title="Покупка пока не подтверждена"
+            >
               {pendingOffer.checks} проверок за {price(pendingOffer)}
-            </Alert>
+            </Notification>
             <Button disabled={!online} onClick={() => claim(pendingOffer)}>
               Повторить
             </Button>
@@ -70,25 +79,13 @@ function Offers({ offers }: { offers: Offer[] }) {
           </Text>
         ) : (
           <>
-            {rejection && <Alert color="orange">{rejectionText}</Alert>}
-            {(claiming || credited) && (
+            {claiming && (
               <Group gap="xs" role="status" wrap="nowrap" className={styles.feedback}>
-                {claiming ? (
-                  <>
-                    <Loader size={16} />
-                    <Text size="sm">Оформляем покупку…</Text>
-                  </>
-                ) : (
-                  <>
-                    <IconCheck size={18} aria-hidden="true" />
-                    <Text size="sm" fw={650}>
-                      Добавлено {credited} проверок
-                    </Text>
-                  </>
-                )}
+                <Loader size={16} />
+                <Text size="sm">Оформляем покупку…</Text>
               </Group>
             )}
-            <Stack gap="xs">
+            <Stack gap="xs" className={styles.offers}>
               {offers.map((offer) => (
                 <button
                   key={offer.id}

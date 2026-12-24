@@ -1,8 +1,36 @@
 .shell {
+  --app-section-gap: var(--mantine-spacing-sm);
+  --app-control-gap: var(--mantine-spacing-sm);
   display: flex;
   flex-direction: column;
   height: 100dvh;
   overflow: hidden;
+}
+@media (min-height: 48em) {
+  .shell {
+    --app-section-gap: var(--mantine-spacing-md);
+    --app-control-gap: 12px;
+  }
+}
+@media (min-height: 51em) {
+  .shell {
+    --app-section-gap: 20px;
+  }
+}
+@media (hover: none), (pointer: coarse) {
+  .themeButton,
+  .themeItem {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
+  }
+  .themeItem:not(:active) {
+    background-color: transparent;
+  }
+  .themeItem:focus-visible {
+    outline: 2px solid var(--app-focus);
+    outline-offset: -2px;
+  }
 }
 .shell .main {
   display: flex;
@@ -11,7 +39,7 @@
   overflow-y: auto;
   overscroll-behavior-y: none;
   scroll-padding-block: var(--mantine-spacing-sm);
-  scrollbar-gutter: stable;
+  scrollbar-gutter: stable both-edges;
   padding-block: var(--app-shell-padding);
 
   padding-left: max(var(--app-shell-padding), env(safe-area-inset-left, 0px));
@@ -110,9 +138,6 @@
   }
 }
 @media (min-width: 62em) {
-  .shell .main {
-    scrollbar-gutter: stable both-edges;
-  }
   .desktop {
     display: block;
   }

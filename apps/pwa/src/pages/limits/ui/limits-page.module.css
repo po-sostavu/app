@@ -1,3 +1,6 @@
+.limits {
+  gap: var(--app-section-gap);
+}
 .title {
   font-size: clamp(1.6rem, 5vw, 2.25rem);
   font-weight: 760;

@@ -153,6 +153,46 @@ func TestSubmitRecoverAndReassess(t *testing.T) {
 	}
 }
 
+func TestFragmentRecalculationPreservesWarningAndClaims(t *testing.T) {
+	db := testStore(t)
+	cache, label, common := sampleCommon(t, db)
+	label.Partial = true
+	label.Claims = []string{"Без отдушки"}
+	guest := createMember(t, db, 1)
+	services := new(testServices)
+	ledger := command.Ledger{Store: db, Events: services}
+	reader := testReader(func(context.Context) (domain.Label, error) { return label, nil })
+	personal := command.Personal{Shared: command.Shared{Store: cache, Model: explainFunc(func(context.Context, []string) (domain.Common, error) {
+		return common, nil
+	})}}
+	ctx := t.Context()
+	first := command.NewJobs(ledger, reader, personal, services)
+	input := upload(t, guest)
+	if _, err := first.Submit(ctx, input); err != nil {
+		t.Fatal(err)
+	}
+	if err := first.Shutdown(4 * time.Second); err != nil {
+		t.Fatal(err)
+	}
+	result, err := first.Get(ctx, guest, input.Key)
+	if err != nil || result.Verdict != domain.Unsuitable || !result.PartialLabel {
+		t.Fatal("missing visible conflict", err)
+	}
+	peer := command.NewJobs(ledger, nil, command.Personal{Shared: command.Shared{Store: cache}}, services)
+	next := command.Submission{Session: guest, Key: request(guest, 1).Key, Profile: domain.Profile{Preferences: "Без SLS"}, Source: input.Key}
+	if _, err = peer.Submit(ctx, next); err != nil {
+		t.Fatal(err)
+	}
+	if err = peer.Shutdown(4 * time.Second); err != nil {
+		t.Fatal(err)
+	}
+	got, err := peer.Get(ctx, guest, next.Key)
+	if err != nil || got.Verdict != domain.Unclear || !got.PartialLabel || len(got.Packaging) != 1 ||
+		got.Packaging[0] != result.Packaging[0] || services.debits.Load() != 1 {
+		t.Fatal("lost fragment context or duplicate debit", err)
+	}
+}
+
 func TestRejectedJobCannotRestart(t *testing.T) {
 	db := testStore(t)
 	for _, tc := range []struct {

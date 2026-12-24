@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { ActionIcon, Button, Group, Loader, Stack, Text, Title } from '@mantine/core';
 import { useNetwork, useReducedMotion } from '@mantine/hooks';
@@ -7,6 +7,7 @@ import { Link } from 'react-router';
 
 import { BalancePanel, useCheck } from '@/features/check';
 
+import { record } from '@/shared/analytics';
 import { Disclosure } from '@/shared/ui';
 
 import styles from './limits-page.module.css';
@@ -53,6 +54,13 @@ export function LimitsPage() {
     photo,
     result,
   } = useCheck();
+  const viewed = useRef(false);
+  useEffect(() => {
+    if (balance && !needsLogin && !viewed.current) {
+      viewed.current = true;
+      record({ kind: 'limits_opened' });
+    }
+  }, [balance, needsLogin]);
   if (needsLogin) return <Loader aria-label="Обновляем лимиты" m="auto" />;
   return (
     <Stack className={styles.limits} gap="sm">

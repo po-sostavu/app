@@ -24,7 +24,14 @@ export function Disclosure({ label, className, children }: Props) {
         {label}
         <IconChevronDown size={18} aria-hidden="true" />
       </UnstyledButton>
-      <Collapse id={panel} expanded={open} keepMountedMode="display-none">
+      <Collapse
+        id={panel}
+        expanded={open}
+        keepMountedMode="display-none"
+        transitionDuration={300}
+        transitionTimingFunction="ease-in-out"
+        animateOpacity={false}
+      >
         <div className={styles.content}>{children}</div>
       </Collapse>
     </div>

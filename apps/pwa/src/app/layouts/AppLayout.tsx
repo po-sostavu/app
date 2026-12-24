@@ -55,10 +55,16 @@ function ThemeMenu() {
       width={235}
       withinPortal={false}
       withInitialFocusPlaceholder={false}
+      classNames={{ item: styles.themeItem }}
       returnFocus
     >
       <Menu.Target>
-        <ActionIcon size={44} variant="subtle" aria-label="Выбрать тему" title="Выбрать тему">
+        <ActionIcon
+          className={styles.themeButton}
+          size={44}
+          variant="subtle"
+          aria-label="Выбрать тему"
+        >
           <Icon stroke={1.7} size={23} aria-hidden="true" />
         </ActionIcon>
       </Menu.Target>
@@ -83,8 +89,8 @@ function ThemeMenu() {
 }
 
 const navigation = [
-  { to: '/', label: 'Анализ', icon: IconScan },
   { to: '/limits', label: 'Лимиты', icon: IconStack2 },
+  { to: '/', label: 'Анализ', icon: IconScan },
   { to: '/profile', label: 'Профиль', icon: IconUserCircle },
 ];
 
@@ -100,9 +106,6 @@ function Navigation({ filled }: { filled: boolean }) {
             to={to}
             end
             className={styles.navLink}
-            onClick={() => {
-              if (to === '/limits') record({ kind: 'limits_opened' });
-            }}
             aria-label={hasProfile ? 'Профиль заполнен' : undefined}
           >
             <Icon size={22} stroke={1.7} aria-hidden="true" />
@@ -116,7 +119,14 @@ function Navigation({ filled }: { filled: boolean }) {
 
 export function AppLayout() {
   useProfileSync();
-  const { data: profile, signedIn } = useProfile();
+  const { data: profile, signedIn, provider } = useProfile();
+  const opened = useRef(false);
+  useEffect(() => {
+    if (provider && !opened.current) {
+      opened.current = true;
+      record({ kind: 'app_opened' });
+    }
+  }, [provider]);
   const { pathname } = useLocation();
   const last = useRef(pathname);
   useLayoutEffect(() => {

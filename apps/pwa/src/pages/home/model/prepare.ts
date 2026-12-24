@@ -61,7 +61,8 @@ export async function capturePhoto(video: HTMLVideoElement): Promise<LabelPhoto>
 
 export async function preparePhoto(file: File): Promise<LabelPhoto> {
   checkSource(file.size, file.type);
-  const blob = file.slice(0, file.size, file.type);
+  // A camera picker can revoke its temporary file before the result arrives.
+  const blob = new Blob([await file.arrayBuffer()], { type: file.type });
   const img = new Image();
   const url = URL.createObjectURL(blob);
   try {

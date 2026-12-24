@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
 
-import { ActionIcon, Alert, Button, Group, Loader, Menu, Stack, Text, Title } from '@mantine/core';
+import { ActionIcon, Button, Group, Loader, Menu, Stack, Text, Title } from '@mantine/core';
 import { IconCamera, IconChevronDown, IconCrop, IconPhoto, IconTrash } from '@tabler/icons-react';
 
 import type { LabelPhoto } from '@/features/check';
 
 import { record } from '@/shared/analytics';
+import { useNotify } from '@/shared/ui';
 
 import { PhotoError, acceptedTypes } from '../model/photo';
 import { preparePhoto } from '../model/prepare';
@@ -58,7 +59,7 @@ export function PhotoPicker({ photo, onChange, onPreparing }: Props) {
   const capture = useRef<HTMLInputElement>(null);
   const version = useRef(0);
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState('');
+  const notify = useNotify();
   const [camera, setCamera] = useState(false);
   useEffect(
     () => () => {
@@ -68,15 +69,18 @@ export function PhotoPicker({ photo, onChange, onPreparing }: Props) {
   );
   async function choose(next: Promise<LabelPhoto>) {
     const turn = ++version.current;
-    setError('');
     setPending(true);
     onPreparing?.(true);
     try {
       const value = await next;
-      if (turn === version.current) onChange(value);
+      if (turn === version.current) {
+        onChange(value);
+        record({ kind: 'photo_selected' });
+      }
     } catch (reason) {
       if (turn !== version.current) return;
-      setError(
+      notify(
+        'error',
         reason instanceof PhotoError
           ? reason.message
           : 'Не удалось открыть фото. Возможно, файл повреждён. Выберите другой снимок.',
@@ -101,7 +105,7 @@ export function PhotoPicker({ photo, onChange, onPreparing }: Props) {
   }
   return (
     <Stack
-      gap={photo ? 'sm' : 'md'}
+      gap={photo ? 'var(--app-control-gap)' : 'max(16px, var(--app-section-gap))'}
       className={styles.picker}
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => {
@@ -135,14 +139,13 @@ export function PhotoPicker({ photo, onChange, onPreparing }: Props) {
       {photo ? (
         <>
           <Title order={1} className={styles.title}>
-            Весь состав видно?
+            Состав хорошо виден?
           </Title>
           <PhotoViewer frame={photo.upload} />
           <div className={styles.actions}>
             <CropButton
               photo={photo}
               onChange={(next) => {
-                setError('');
                 onChange(next);
               }}
               disabled={pending}
@@ -182,7 +185,6 @@ export function PhotoPicker({ photo, onChange, onPreparing }: Props) {
               title="Удалить фото"
               disabled={pending}
               onClick={() => {
-                setError('');
                 onChange(null);
               }}
             >
@@ -203,7 +205,7 @@ export function PhotoPicker({ photo, onChange, onPreparing }: Props) {
               Сфотографируйте весь список ингредиентов без бликов
             </Text>
           </Stack>
-          <Stack gap="sm">
+          <Stack gap="var(--app-control-gap)">
             <Button
               leftSection={<IconCamera size={21} aria-hidden="true" />}
               onClick={openCamera}
@@ -227,11 +229,6 @@ export function PhotoPicker({ photo, onChange, onPreparing }: Props) {
           <Loader size="sm" />
           Готовим фото…
         </Group>
-      )}
-      {error && (
-        <Alert color="orange" role="alert">
-          {error}
-        </Alert>
       )}
     </Stack>
   );

@@ -1,6 +1,6 @@
-import { useState, useSyncExternalStore } from 'react';
+import { useRef, useState, useSyncExternalStore } from 'react';
 
-import { Alert, Button, Group, Stack } from '@mantine/core';
+import { Alert, Button, Group, Notification, Stack } from '@mantine/core';
 import { IconRefresh, IconWifiOff } from '@tabler/icons-react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 
@@ -25,10 +25,18 @@ export function PwaStatus() {
   );
   const [updateFailed, setUpdateFailed] = useState(false);
   const [updating, setUpdating] = useState(false);
+  const requestedHere = useRef(false);
+  const activated = useRef(false);
   const {
     needRefresh: [needRefresh, setNeedRefresh],
     updateServiceWorker,
-  } = useRegisterSW();
+  } = useRegisterSW({
+    onNeedReload() {
+      // Activation is shared by the site and PWA. Reload only the window that asked.
+      activated.current = true;
+      if (requestedHere.current) window.location.reload();
+    },
+  });
 
   if (online && !needRefresh && !updateFailed) return null;
 
@@ -52,10 +60,18 @@ export function PwaStatus() {
               loading={updating}
               disabled={busy}
               onClick={() => {
+                if (activated.current) {
+                  window.location.reload();
+                  return;
+                }
+                requestedHere.current = true;
                 setUpdateFailed(false);
                 setUpdating(true);
                 void updateServiceWorker(true)
-                  .catch(() => setUpdateFailed(true))
+                  .catch(() => {
+                    requestedHere.current = false;
+                    setUpdateFailed(true);
+                  })
                   .finally(() => setUpdating(false));
               }}
             >
@@ -76,9 +92,9 @@ export function PwaStatus() {
         </Alert>
       )}
       {updateFailed && (
-        <Alert color="red" title="Не удалось обновить приложение">
+        <Notification withCloseButton={false} color="red" title="Не удалось обновить приложение">
           Проверьте соединение и повторите попытку.
-        </Alert>
+        </Notification>
       )}
     </Stack>
   );

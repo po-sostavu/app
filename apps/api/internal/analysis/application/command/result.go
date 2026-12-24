@@ -25,6 +25,8 @@ type Result struct {
 	Limitations   []string            `json:"limitations"`
 	Alternatives  []Alternative       `json:"alternatives"`
 	Incomplete    bool                `json:"incomplete"`
+	PartialLabel  bool                `json:"partial_label,omitzero"`
+	Packaging     []PackagingNote     `json:"packaging_notes,omitempty"`
 }
 
 type Alternative struct {
@@ -58,6 +60,7 @@ func snapshot(label domain.Label, report Comparison) (Document, error) {
 		}
 	}
 	result := Result{
+		PartialLabel: label.Partial, Packaging: packagingNotes(label),
 		Verdict: a.Verdict, Conclusion: a.Verdict.Conclusion(), Reasons: a.Reasons,
 		Label: label.Text, Summary: c.Summary, CommonReasons: c.Reasons, Ingredients: c.Ingredients,
 		Cautions: c.Cautions, Limitations: limits, Alternatives: make([]Alternative, 0, len(report.Alternatives)), Incomplete: report.Incomplete,
@@ -75,7 +78,7 @@ func snapshot(label domain.Label, report Comparison) (Document, error) {
 	if err != nil || len(b) > 250000 {
 		return Document{}, ErrInvalidOutput
 	}
-	return Document{Version: resultVersion, CommonKey: domain.CommonKey(label.Ingredients), Body: b}, nil
+	return Document{Version: resultVersion, CommonKey: label.CommonKey(), Body: b}, nil
 }
 
 // A receipt is authenticated by Ledger.Result before decoding. A later rules

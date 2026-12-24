@@ -1,7 +1,7 @@
 openapi: 3.1.1
 info:
   title: ПоСоставу API
-  version: 1.5.0
+  version: 1.6.0
   description: |
     Гостевой режим ПоСоставу. Продуктовые методы доступны в Go по /v1 и через шлюз по /api/v1.
     Изменяющие запросы выполняются из того же источника с X-PoSostavu. Защищённая cookie выдаётся сервером.
@@ -25,6 +25,43 @@ tags:
   - name: Analysis
     description: Проверка шампуня и пересчёт оценки
 paths:
+  /v1/events:
+    post:
+      tags: [Guest]
+      operationId: captureInteraction
+      summary: Передать событие интерфейса без содержимого профиля и снимка
+      description: Отправка не влияет на состояние счёта. Повтор события использует тот же eventId. Сервер проверяет набор полей по типу события.
+      security: [{ GuestSession: [] }]
+      parameters:
+        - $ref: '#/components/parameters/AppRequest'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [version, source, platform, kind, eventId]
+              properties:
+                version: { type: integer, const: 1 }
+                source: { type: string, const: pwa }
+                platform: { type: string, enum: [web, standalone] }
+                eventId: { type: string, format: uuid }
+                kind:
+                  type: string
+                  enum: [app_opened, login_succeeded, profile_saved, profile_deleted, photo_selected, photo_submitted, result_viewed, limits_opened, trial_pack_requested, alternatives_viewed, compared, store_opened, request_failed, feedback_submitted]
+                count: { type: integer, minimum: 0, maximum: 3 }
+                position: { type: integer, minimum: 1, maximum: 3 }
+                partial: { type: boolean }
+                reason: { type: string, enum: [offline, timeout, invalid_file, response] }
+                nps: { type: integer, minimum: 0, maximum: 10 }
+                csat: { type: integer, minimum: 1, maximum: 5 }
+                ces: { type: integer, minimum: 1, maximum: 5 }
+      responses:
+        '204':
+          description: Событие принято без гарантии доставки
+        default:
+          $ref: '#/components/responses/Error'
   /livez:
     get:
       tags: [Health]
@@ -668,7 +705,22 @@ components:
         label:
           type: string
           minLength: 1
-          description: Исходный текст списка с этикетки
+          description: Текст списка с этикетки. Для фрагмента только прочитанные целиком названия
+        partial_label:
+          type: boolean
+          default: false
+          description: Виден фрагмент списка. Нельзя утверждать, что вещество отсутствует
+        packaging_notes:
+          type: array
+          maxItems: 3
+          description: Пояснения к видимым обещаниям на упаковке
+          items:
+            type: object
+            additionalProperties: false
+            required: [claim, explanation]
+            properties:
+              claim: { type: string, minLength: 1 }
+              explanation: { type: string, minLength: 1 }
         cautions:
           type: array
           maxItems: 4

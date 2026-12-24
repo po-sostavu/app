@@ -1,4 +1,4 @@
 {
   "rollback_compatible": true,
-  "scope": "0.5.3 changes PWA navigation, profile layout and local photo recovery. API v1, PostgreSQL schema and deployment configuration are unchanged from 0.5.2. Both PWA versions work with the same API. Roll back to 0.5.2 without schema changes. See docs/releases/0.5.3.md."
+  "scope": "0.5.4 adds optional API v1 result fields, analytics and PWA fixes. PostgreSQL schema unchanged. 0.5.3 can read issued receipts and safely declines to reassess partial labels. The new PWA accepts previous results and tolerates missing analytics. Roll back to 0.5.3 without migrations. See docs/releases/0.5.4.md."
 }

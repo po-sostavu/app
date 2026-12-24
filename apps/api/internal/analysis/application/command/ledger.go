@@ -100,7 +100,7 @@ func (l Ledger) checkout(ctx context.Context, s Session, key, offerID string, mo
 	}
 	op := posted.Operation
 	if !posted.Replay {
-		ctx = tracking.Start(ctx, l.Events, tracking.Activate)
+		ctx = tracking.StartFor(ctx, l.Events, tracking.Activate, s.AnalyticsID())
 		if op.State == domain.Completed {
 			tracking.Record(ctx, tracking.Activated{Checks: offer.Checks})
 		} else {

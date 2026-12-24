@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 
-import { Alert, Button, Group, Loader, Stack, Text, Title } from '@mantine/core';
+import { Button, Group, Loader, Notification, Stack, Text, Title } from '@mantine/core';
 
 import { explanation, newAttempt, useCheck } from '@/features/check';
 
@@ -53,11 +53,12 @@ export function Feedback({ online }: { online: boolean }) {
     ].includes(code);
   return (
     <div ref={region} className={styles.feedback}>
-      <Alert
+      <Notification
+        withCloseButton={false}
         color="orange"
         title={
           code === 'unreadable_label'
-            ? 'Не удалось прочитать весь состав'
+            ? 'Мало читаемых названий'
             : reshoot
               ? 'Нужен другой снимок'
               : 'Проверка не завершена'
@@ -105,7 +106,7 @@ export function Feedback({ online }: { online: boolean }) {
             </Group>
           )}
         </Stack>
-      </Alert>
+      </Notification>
     </div>
   );
 }

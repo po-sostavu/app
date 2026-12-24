@@ -1,4 +1,4 @@
-import { Button, Group, Paper, Skeleton, Stack, Text } from '@mantine/core';
+import { Button, Group, Notification, Paper, Skeleton, Stack, Text } from '@mantine/core';
 import { useNetwork } from '@mantine/hooks';
 
 import type { Problem } from '../api/client';
@@ -13,7 +13,7 @@ function explain(error: Problem) {
     case 'unsupported':
       return 'Остаток временно недоступен. Попробуйте позже.';
     case 'timeout':
-      return 'Ответ не пришёл вовремя. Обновите остаток.';
+      return 'Не удалось обновить остаток. Попробуйте ещё раз.';
     default:
       return 'Не удалось загрузить остаток. Попробуйте ещё раз.';
   }
@@ -53,7 +53,7 @@ export function BalancePanel() {
   const { online } = useNetwork();
   return (
     <Paper className={styles.panel} component="section" aria-label="Осталось проверок">
-      <Stack gap="sm" aria-live="polite">
+      <Stack gap="var(--app-control-gap)" aria-live="polite">
         {balance ? (
           <>
             <Counter count={balance.free} max={10} label="Бесплатные" />
@@ -73,7 +73,9 @@ export function BalancePanel() {
           </Text>
         ) : error ? (
           <>
-            <Text size="sm">{explain(error)}</Text>
+            <Notification color="red" withCloseButton={false}>
+              {explain(error)}
+            </Notification>
             <Button variant="default" loading={refreshing} onClick={refresh}>
               Обновить остаток
             </Button>

@@ -88,10 +88,12 @@ func (cfg AI) validate() error {
 }
 
 type Config struct {
-	AI       AI
-	Database Database
-	HTTP     HTTP
-	LogLevel slog.Level `env:"LOG_LEVEL,default=INFO"`
+	PostHogHost  string `env:"POSTHOG_HOST"`
+	PostHogToken string `env:"POSTHOG_PROJECT_TOKEN"`
+	AI           AI
+	Database     Database
+	HTTP         HTTP
+	LogLevel     slog.Level `env:"LOG_LEVEL,default=INFO"`
 }
 
 func Load(ctx context.Context) (Config, error) {
